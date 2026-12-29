@@ -22,6 +22,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
@@ -46,6 +47,7 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
@@ -92,6 +94,8 @@ class ApiTests {
     private EmailRepository emailRepository;
     @Autowired
     private AccessTokenService accessTokenService;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
     @MockitoBean
     private JavaMailSender javaMailSender;
 
@@ -260,6 +264,26 @@ class ApiTests {
                 .andExpect(jsonPath("$[0].writer").value(true))
                 .andExpect(jsonPath("$[0].email").value("te***@example.com"))
                 .andExpect(jsonPath("$[0].nickname").value("작성자"));
+    }
+
+    @Test
+    void 도서별_리뷰에도_도서와_위치를_담고_도서_조회에_실패해도_응답한다() throws Exception {
+        User user = saveUser(email, "작성자");
+        reviewRepository.save(Review.builder().user(user).isbn(ISBN).content("").lat(37.5).lon(127.0).point(3).build());
+        int withoutDate = reviewRepository.save(Review.builder().user(user).isbn(ISBN).content("").point(2).build()).getId();
+        jdbcTemplate.update("UPDATE review SET created_at = NULL WHERE id = ?", withoutDate);
+
+        list("new", false).andExpect(jsonPath("$[0].createdAt").value(nullValue()))
+                .andExpect(jsonPath("$[0].lat").value(nullValue()))
+                .andExpect(jsonPath("$[1].createdAt").isNotEmpty())
+                .andExpect(jsonPath("$[1].lat").value(37.5))
+                .andExpect(jsonPath("$[1].lon").value(127.0))
+                .andExpect(jsonPath("$[1].bookName").value("책"))
+                .andExpect(jsonPath("$[1].bookAuthor").value("저자"));
+        assertThat(CALLS.get("/NL/search/openApi/search.do")).isEqualTo(1);
+
+        RESPONSES.clear();
+        list("new", false).andExpect(jsonPath("$", hasSize(2))).andExpect(jsonPath("$[1].bookName").value(""));
     }
 
     @Test

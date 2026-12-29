@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -43,18 +44,10 @@ public class ReviewService {
                     : reviewRepository.findReviewsByIsbnOrderByIdDesc(isbn);
         };
 
+        // 같은 도서의 리뷰이므로 도서는 한 번만 조회한다.
+        JsonObject book = reviews.isEmpty() ? new JsonObject() : findBook(isbn).orElseGet(JsonObject::new);
         return reviews.stream()
-                .map(review -> ReviewResponseDTO.builder()
-                        .id(review.getId())
-                        .point(review.getPoint())
-                        .email(StringUtils.maskEmail(review.getUser().getEmail()))
-                        .isbn(review.getIsbn())
-                        .nickname(review.getUser().getNickname())
-                        .content(review.getContent())
-                        .spoiler(review.isSpoiler())
-                        .createdAt(review.getCreatedAt())
-                        .writer(Objects.equals(review.getUser().getId(), viewerId))
-                        .build())
+                .map(review -> toResponse(review, book, viewerId))
                 .toList();
     }
 
@@ -89,32 +82,41 @@ public class ReviewService {
 
             // 도서 조회에 실패해도 리뷰는 보여준다. 이때 도서 제목과 저자는 빈 문자열이다.
             if (bookAvailable && isbn != null && !isbn.isBlank() && !books.containsKey(isbn)) {
-                try {
-                    JsonArray result = nationalLibraryClient.searchByIsbn(isbn);
-                    books.put(isbn, result.isEmpty() ? new JsonObject() : result.get(0).getAsJsonObject());
-                } catch (ExternalApiException e) {
-                    bookAvailable = false;
-                }
+                Optional<JsonObject> book = findBook(isbn);
+                book.ifPresent(value -> books.put(isbn, value));
+                bookAvailable = book.isPresent();
             }
-            JsonObject book = books.getOrDefault(isbn, new JsonObject());
-
-            responses.add(ReviewResponseDTO.builder()
-                    .id(review.getId())
-                    .point(review.getPoint())
-                    .email(StringUtils.maskEmail(review.getUser().getEmail()))
-                    .bookName(JSONUtils.getString(book, "titleInfo"))
-                    .bookAuthor(JSONUtils.getString(book, "authorInfo"))
-                    .isbn(review.getIsbn())
-                    .nickname(review.getUser().getNickname())
-                    .content(review.getContent())
-                    .lat(review.getLat())
-                    .lon(review.getLon())
-                    .spoiler(review.isSpoiler())
-                    .createdAt(review.getCreatedAt())
-                    .writer(Objects.equals(review.getUser().getId(), viewerId))
-                    .build());
+            responses.add(toResponse(review, books.getOrDefault(isbn, new JsonObject()), viewerId));
         }
 
         return responses;
+    }
+
+    /** 도서를 찾지 못하면 빈 객체, 국립중앙도서관 호출에 실패하면 빈 Optional이다. */
+    private Optional<JsonObject> findBook(String isbn) {
+        try {
+            JsonArray result = nationalLibraryClient.searchByIsbn(isbn);
+            return Optional.of(result.isEmpty() ? new JsonObject() : result.get(0).getAsJsonObject());
+        } catch (ExternalApiException e) {
+            return Optional.empty();
+        }
+    }
+
+    private ReviewResponseDTO toResponse(Review review, JsonObject book, Integer viewerId) {
+        return ReviewResponseDTO.builder()
+                .id(review.getId())
+                .point(review.getPoint())
+                .email(StringUtils.maskEmail(review.getUser().getEmail()))
+                .bookName(JSONUtils.getString(book, "titleInfo"))
+                .bookAuthor(JSONUtils.getString(book, "authorInfo"))
+                .isbn(review.getIsbn())
+                .nickname(review.getUser().getNickname())
+                .content(review.getContent())
+                .lat(review.getLat())
+                .lon(review.getLon())
+                .spoiler(review.isSpoiler())
+                .createdAt(review.getCreatedAt())
+                .writer(Objects.equals(review.getUser().getId(), viewerId))
+                .build();
     }
 }
