@@ -3,6 +3,7 @@ package org.duckdns.ibooku.config;
 import io.swagger.v3.core.converter.ModelConverters;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.examples.Example;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.media.Content;
 import io.swagger.v3.oas.models.media.MediaType;
@@ -27,7 +28,11 @@ public class OpenAPI30Configuration {
     /** 여러 API가 함께 쓰는 오류 응답. 각 API는 @ApiResponse의 ref로 참조한다. */
     public static final String BAD_REQUEST = "#/components/responses/BadRequest";
     public static final String UNAUTHORIZED = "#/components/responses/Unauthorized";
+    public static final String INVALID_CREDENTIALS = "#/components/responses/InvalidCredentials";
     public static final String FORBIDDEN = "#/components/responses/Forbidden";
+    public static final String EMAIL_NOT_VERIFIED = "#/components/responses/EmailNotVerified";
+    public static final String BOOK_NOT_FOUND = "#/components/responses/BookNotFound";
+    public static final String ALREADY_EXISTS = "#/components/responses/AlreadyExists";
     public static final String UNSUPPORTED_MEDIA_TYPE = "#/components/responses/UnsupportedMediaType";
     public static final String TOO_MANY_REQUESTS = "#/components/responses/TooManyRequests";
     public static final String BAD_GATEWAY = "#/components/responses/BadGateway";
@@ -46,15 +51,19 @@ public class OpenAPI30Configuration {
     @Bean
     public OpenAPI customizeOpenAPI() {
         Components components = new Components()
-                .addResponses("BadRequest", error(ErrorCode.INVALID_INPUT, "필수 값이 없거나 형식 또는 허용 범위에 맞지 않음"))
-                .addResponses("Unauthorized", error(ErrorCode.UNAUTHORIZED, "토큰이 없거나 만료됐거나 잘못됨"))
-                .addResponses("Forbidden", error(ErrorCode.FORBIDDEN, "본문의 email이 로그인한 사용자와 다름"))
-                .addResponses("UnsupportedMediaType", error(ErrorCode.UNSUPPORTED_MEDIA_TYPE, "요청 본문의 Content-Type이 application/json이 아님"))
-                .addResponses("TooManyRequests", error(ErrorCode.TOO_MANY_REQUESTS, "호출 한도 초과. 한도는 각 API의 설명에 있다."))
-                .addResponses("BadGateway", error(ErrorCode.EXTERNAL_API_ERROR, "외부 API나 메일 서버의 오류 또는 시간 초과, 인증키 미설정"))
+                .addResponses("BadRequest", error("필수 값이 없거나 형식 또는 허용 범위에 맞지 않음. 잘못된 항목은 errors에 있다.", ErrorCode.INVALID_INPUT))
+                .addResponses("Unauthorized", error("토큰이 없거나 만료됐거나 잘못됨", ErrorCode.UNAUTHORIZED))
+                .addResponses("Forbidden", error("본문의 email이 로그인한 사용자와 다름", ErrorCode.FORBIDDEN))
+                .addResponses("InvalidCredentials", error("이메일 또는 비밀번호가 틀림", ErrorCode.INVALID_CREDENTIALS))
+                .addResponses("EmailNotVerified", error("이메일 인증을 하지 않았거나 인증한 지 30분이 지남", ErrorCode.EMAIL_NOT_VERIFIED))
+                .addResponses("BookNotFound", error("도서를 찾지 못함", ErrorCode.BOOK_NOT_FOUND))
+                .addResponses("AlreadyExists", error("이미 가입된 이메일이거나 사용 중인 닉네임", ErrorCode.EMAIL_EXISTS, ErrorCode.NICKNAME_EXISTS))
+                .addResponses("UnsupportedMediaType", error("요청 본문의 Content-Type이 application/json이 아님", ErrorCode.UNSUPPORTED_MEDIA_TYPE))
+                .addResponses("TooManyRequests", error("호출 한도 초과. 한도는 각 API의 설명에 있다.", ErrorCode.TOO_MANY_REQUESTS))
+                .addResponses("BadGateway", error("외부 API나 메일 서버의 오류 또는 시간 초과, 인증키 미설정", ErrorCode.EXTERNAL_API_ERROR))
                 .addSecuritySchemes(BEARER_AUTH, new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer").bearerFormat("JWT")
                         .description("`/user/login`이 돌려준 accessToken"));
-        ModelConverters.getInstance(true).read(ErrorResponse.class).forEach(components::addSchemas);
+        ModelConverters.getInstance(true).readAll(ErrorResponse.class).forEach(components::addSchemas);
 
         return new OpenAPI()
                 .info(new Info().title("I Book U(아이북유) API").description(DESCRIPTION).version("v1"))
@@ -74,7 +83,17 @@ public class OpenAPI30Configuration {
         };
     }
 
-    private static ApiResponse error(ErrorCode errorCode, String description) {
+    private static ApiResponse error(String description, ErrorCode... errorCodes) {
+        MediaType content = new MediaType().schema(new Schema<>().$ref("#/components/schemas/ErrorResponse"));
+        for (ErrorCode errorCode : errorCodes) {
+            content.addExamples(errorCode.name(), new Example().value(example(errorCode)));
+        }
+        return new ApiResponse()
+                .description(description)
+                .content(new Content().addMediaType("application/json", content));
+    }
+
+    private static Map<String, Object> example(ErrorCode errorCode) {
         HttpStatus status = errorCode.getStatus();
         Map<String, Object> example = new LinkedHashMap<>();
         example.put("timestamp", "2024-08-25T01:00:00.000+00:00");
@@ -83,11 +102,9 @@ public class OpenAPI30Configuration {
         example.put("path", "/요청/경로");
         example.put("code", errorCode.name());
         example.put("message", errorCode.getMessage());
-
-        return new ApiResponse()
-                .description(description)
-                .content(new Content().addMediaType("application/json", new MediaType()
-                        .schema(new Schema<>().$ref("#/components/schemas/ErrorResponse"))
-                        .example(example)));
+        if (errorCode == ErrorCode.INVALID_INPUT) {
+            example.put("errors", List.of(Map.of("field", "요청_값의_이름", "message", "필수 값입니다.")));
+        }
+        return example;
     }
 }

@@ -146,11 +146,11 @@ class ApiTests {
 
     @Test
     void 이메일을_인증해야_가입할_수_있다() throws Exception {
-        join(email, "테스터").andExpect(content().string("false"));
+        join(email, "테스터").andExpect(status().isForbidden());
 
         String code = sendCode();
         validate("wrong1").andExpect(content().string("false"));
-        join(email, "테스터").andExpect(content().string("false"));
+        join(email, "테스터").andExpect(status().isForbidden());
 
         validate(code).andExpect(content().string("true"));
         validate(code).andExpect(content().string("true"));
@@ -164,21 +164,21 @@ class ApiTests {
                 .andExpect(jsonPath("$.nickname").value("테스터"))
                 .andExpect(jsonPath("$.accessToken").isNotEmpty())
                 .andExpect(jsonPath("$.expiresIn").value(86400));
-        login("wrong").andExpect(status().isOk()).andExpect(jsonPath("$.result").value(false));
+        login("wrong").andExpect(status().isUnauthorized());
     }
 
     @Test
     void 인증_기록은_한_번만_쓰고_이미_있는_이메일과_닉네임은_거절한다() throws Exception {
         validate(sendCode());
         join(email, "하나").andExpect(content().string("true"));
-        join(email, "둘").andExpect(content().string("false"));
+        join(email, "둘").andExpect(status().isConflict());
 
         userRepository.deleteAll();
-        join(email, "하나").andExpect(content().string("false"));
+        join(email, "하나").andExpect(status().isForbidden());
 
         saveUser("other@example.com", "하나");
         validate(sendCode());
-        join(email, "하나").andExpect(content().string("false"));
+        join(email, "하나").andExpect(status().isConflict());
     }
 
     @Test
@@ -200,7 +200,7 @@ class ApiTests {
         postJson("/user/send-email", "{\"email\": \"" + email + "\"}").andExpect(status().isTooManyRequests());
 
         for (int i = 0; i < 10; i++) {
-            login("wrong").andExpect(status().isOk());
+            login("wrong").andExpect(status().isUnauthorized());
         }
         login("wrong").andExpect(status().isTooManyRequests());
     }
@@ -334,9 +334,9 @@ class ApiTests {
     }
 
     @Test
-    void 없는_도서는_빈_본문이고_외부_API_장애는_502이며_인증키를_남기지_않는다(CapturedOutput output) throws Exception {
+    void 없는_도서는_404이고_외부_API_장애는_502이며_인증키를_남기지_않는다(CapturedOutput output) throws Exception {
         RESPONSES.put("/NL/search/openApi/search.do", "{\"result\": []}");
-        mockMvc.perform(get("/book/info").param("isbn", ISBN)).andExpect(status().isOk()).andExpect(content().string(""));
+        mockMvc.perform(get("/book/info").param("isbn", ISBN)).andExpect(status().isNotFound());
 
         for (String body : new String[]{"<html>", "{}", "[]", ""}) {
             RESPONSES.put("/NL/search/openApi/search.do", body);

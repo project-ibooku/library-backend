@@ -40,7 +40,7 @@ flowchart LR
 | 메서드 | 경로 | 설명 | 요청 값 |
 |---|---|---|---|
 | GET | `/book/search` | 도서 검색 | `keyword` |
-| GET | `/book/info` | ISBN으로 도서 조회. 없으면 본문이 빈 200 | `isbn` |
+| GET | `/book/info` | ISBN으로 도서 조회. 없으면 404 | `isbn` |
 | GET | `/library/list` | 주변 도서관과 대출 가능 여부 | `isbn`, `lat`, `lon` |
 | GET | `/review/list` | 도서별 리뷰 | `isbn`, `isSpoilerNone`, `sortType`(`new`, `asc`, `desc`) |
 | GET | `/review/place` | 주변 리뷰 | `lat`, `lon` |
@@ -48,7 +48,7 @@ flowchart LR
 | POST | `/user/send-email` | 인증 코드 발송 | `email` |
 | POST | `/user/validate-email` | 인증 코드 확인. 코드는 5분 동안 유효 | `email`, `code` |
 | POST | `/user/join` | 가입. 코드 확인 후 30분 안에 요청 | `email`, `password`, `gender`(`M`, `F`), `birth`(`yyyyMMdd`), `nickname` |
-| POST | `/user/login` | 로그인. 성공하면 24시간 동안 쓰는 `accessToken`을 발급하고, 실패하면 `result`가 `false` | `email`, `password` |
+| POST | `/user/login` | 로그인. 성공하면 24시간 동안 쓰는 `accessToken`을 발급 | `email`, `password` |
 | GET | `/user/email-check` | 가입된 이메일이면 `true` | `email` |
 | GET | `/user/nickname-check` | 사용 중인 닉네임이면 `true` | `nickname` |
 | GET | `/external/keywords` | 연관 검색어(국립중앙도서관 제목 검색) | `keyword`(100자 이하) |
@@ -57,16 +57,20 @@ flowchart LR
 
 `/external`은 외부 API의 JSON을 필드 이름 그대로 돌려줍니다. 인기 도서는 같은 기간을 10분 동안 캐시합니다.
 
-| 상태 코드 | 뜻 |
-|---|---|
-| 400 | 요청 값이 없거나 형식이 잘못됨 |
-| 401 | 로그인이 필요한 API에 토큰이 없거나 만료됐거나 잘못됨 |
-| 403 | 리뷰 본문의 `email`이 로그인한 사용자와 다름 |
-| 415 | 요청 본문의 `Content-Type`이 `application/json`이 아님 |
-| 429 | 시도 횟수 초과. 10분 동안 인증 메일 5번, 코드 확인 5번(새 코드를 받으면 초기화), 로그인 실패 10번까지 허용. `/external`은 1분 동안 IP마다 연관 검색어 60번, 인기 도서 30번, 도보 경로 10번까지 허용하고, 서버 전체 한도(600번, 60번, 100번)도 따로 있음 |
-| 502 | 외부 API나 메일 서버 호출 실패, 시간 초과, 인증키 미설정 |
+| 상태 코드 | `code` | 뜻 |
+|---|---|---|
+| 400 | `INVALID_INPUT` | 요청 값이 없거나 형식이 잘못됨 |
+| 401 | `UNAUTHORIZED` | 로그인이 필요한 API에 토큰이 없거나 만료됐거나 잘못됨 |
+| 401 | `INVALID_CREDENTIALS` | 이메일 또는 비밀번호가 틀림 |
+| 403 | `EMAIL_NOT_VERIFIED` | 가입할 이메일을 인증하지 않았거나 인증한 지 30분이 지남 |
+| 403 | `FORBIDDEN` | 리뷰 본문의 `email`이 로그인한 사용자와 다름 |
+| 404 | `BOOK_NOT_FOUND` | 도서를 찾지 못함 |
+| 409 | `EMAIL_EXISTS`, `NICKNAME_EXISTS` | 이미 가입된 이메일 또는 사용 중인 닉네임 |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | 요청 본문의 `Content-Type`이 `application/json`이 아님 |
+| 429 | `TOO_MANY_REQUESTS` | 시도 횟수 초과. 10분 동안 인증 메일 5번, 코드 확인 5번(새 코드를 받으면 초기화), 로그인 실패 10번까지 허용. `/external`은 1분 동안 IP마다 연관 검색어 60번, 인기 도서 30번, 도보 경로 10번까지 허용하고, 서버 전체 한도(600번, 60번, 100번)도 따로 있음 |
+| 502 | `EXTERNAL_API_ERROR` | 외부 API나 메일 서버 호출 실패, 시간 초과, 인증키 미설정 |
 
-오류 본문에는 `timestamp`, `status`, `error`, `path`와 함께 종류를 구분하는 `code`, 안내 문구인 `message`가 들어갑니다.
+오류 본문에는 `timestamp`, `status`, `error`, `path`와 함께 종류를 구분하는 `code`, 안내 문구인 `message`가 들어갑니다. `INVALID_INPUT`에는 잘못된 항목과 이유를 담은 `errors: [{field, message}]`도 있으며, 입력한 값은 되돌려주지 않습니다.
 
 리뷰를 쓰려면 로그인 응답의 `accessToken`을 `Authorization: Bearer <토큰>` 헤더로 보냅니다. 작성자는 토큰으로 정합니다. 리뷰를 조회할 때는 토큰이 선택이고, 보내면 내가 쓴 리뷰의 `writer`가 `true`입니다.
 

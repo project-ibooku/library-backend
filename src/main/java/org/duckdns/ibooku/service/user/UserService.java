@@ -10,11 +10,12 @@ import org.duckdns.ibooku.dto.request.user.LoginRequestDTO;
 import org.duckdns.ibooku.dto.request.user.ValidateEmailRequestDTO;
 import org.duckdns.ibooku.entity.user.Email;
 import org.duckdns.ibooku.entity.user.User;
+import org.duckdns.ibooku.error.ApiException;
+import org.duckdns.ibooku.error.ErrorCode;
 import org.duckdns.ibooku.repository.EmailRepository;
 import org.duckdns.ibooku.repository.UserRepository;
 import org.duckdns.ibooku.util.AttemptLimiter;
 import org.duckdns.ibooku.util.StringUtils;
-import org.springframework.http.HttpStatus;
 import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
@@ -22,7 +23,6 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
@@ -51,6 +51,7 @@ public class UserService {
     private final JavaMailSender javaMailSender;
     private final AttemptLimiter attemptLimiter;
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+    private final String unknownUserPassword = passwordEncoder.encode("unknown");
     private final SecureRandom random = new SecureRandom();
 
     public boolean sendEmail(String email) {
@@ -120,16 +121,19 @@ public class UserService {
     @Transactional
     public boolean join(JoinRequestDTO joinRequest) {
         if (joinRequest.password().getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "비밀번호가 너무 깁니다.");
+            throw ApiException.invalidInput("password", "비밀번호가 너무 깁니다.");
         }
-        if (userRepository.existsByEmail(joinRequest.email()) || userRepository.existsByNickname(joinRequest.nickname())) {
-            return false;
+        if (userRepository.existsByEmail(joinRequest.email())) {
+            throw new ApiException(ErrorCode.EMAIL_EXISTS);
+        }
+        if (userRepository.existsByNickname(joinRequest.nickname())) {
+            throw new ApiException(ErrorCode.NICKNAME_EXISTS);
         }
 
         Email verifiedEmail = emailRepository.findLatestVerifiedEmail(joinRequest.email(), ZonedDateTime.now(ZONE).minus(VERIFIED_VALIDITY));
         if (verifiedEmail == null) {
             log.warn("이메일 인증을 하지 않은 가입 요청을 거절했습니다: {}", StringUtils.maskEmail(joinRequest.email()));
-            return false;
+            throw new ApiException(ErrorCode.EMAIL_NOT_VERIFIED);
         }
 
         userRepository.save(User.builder()
@@ -149,12 +153,14 @@ public class UserService {
         attemptLimiter.acquire(limitKey, LOGIN_LIMIT, LIMIT_WINDOW);
 
         User user = userRepository.findFirstByEmailOrderByIdAsc(loginRequest.email());
-        if (user != null && passwordEncoder.matches(loginRequest.password(), user.getPassword())) {
-            attemptLimiter.reset(limitKey);
-            return user;
+        // 응답 시간으로 가입 여부를 알 수 없도록, 없는 계정도 비밀번호를 비교한다.
+        boolean matches = passwordEncoder.matches(loginRequest.password(), user == null ? unknownUserPassword : user.getPassword());
+        if (user == null || !matches) {
+            throw new ApiException(ErrorCode.INVALID_CREDENTIALS);
         }
 
-        return null;
+        attemptLimiter.reset(limitKey);
+        return user;
     }
 
     public boolean emailCheck(String email) {

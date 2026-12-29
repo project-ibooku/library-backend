@@ -17,10 +17,10 @@ public record JoinRequestDTO(
         @NotBlank @Size(min = 8, max = 72) String password,
 
         @Schema(description = "성별. M은 남성, F는 여성", example = "F")
-        @NotNull @Pattern(regexp = "^[MF]$") String gender,
+        @NotNull @Pattern(regexp = "^[MF]$", message = "M 또는 F여야 합니다") String gender,
 
         @Schema(description = "생년월일(yyyyMMdd). 숫자 8자리인지만 확인한다.", example = "19990101")
-        @NotNull @Pattern(regexp = "^\\d{8}$") String birth,
+        @NotNull @Pattern(regexp = "^\\d{8}$", message = "yyyyMMdd 형식이어야 합니다") String birth,
 
         @Schema(description = "다른 사용자와 겹치지 않는 닉네임", example = "데모일")
         @NotBlank @Size(min = 1, max = 20) String nickname

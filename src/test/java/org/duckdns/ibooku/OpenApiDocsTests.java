@@ -96,6 +96,9 @@ class OpenApiDocsTests {
         JsonObject schema = docs.getAsJsonObject("components").getAsJsonObject("schemas").getAsJsonObject("ErrorResponse");
         Set<String> fields = new TreeSet<>(schema.getAsJsonObject("properties").keySet());
 
+        Set<String> required = new TreeSet<>();
+        schema.getAsJsonArray("required").forEach(field -> required.add(field.getAsString()));
+
         Map<Integer, HttpResponse<String>> errors = Map.of(
                 400, get("/book/info"),
                 401, post("/review/write", "application/json", "{}"),
@@ -105,7 +108,7 @@ class OpenApiDocsTests {
         for (Map.Entry<Integer, HttpResponse<String>> error : errors.entrySet()) {
             JsonObject body = json(error.getValue());
             assertThat(error.getValue().statusCode()).isEqualTo(error.getKey());
-            assertThat(new TreeSet<>(body.keySet())).isEqualTo(fields);
+            assertThat(new TreeSet<>(body.keySet())).isEqualTo(error.getKey() == 400 ? fields : required);
             assertThat(text(body, "code")).isEqualTo(ErrorCode.of(error.getKey()).name());
             assertThat(body.get("status").getAsInt()).isEqualTo(error.getKey());
         }

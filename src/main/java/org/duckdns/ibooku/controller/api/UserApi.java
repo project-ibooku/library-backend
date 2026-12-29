@@ -21,8 +21,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import static org.duckdns.ibooku.config.OpenAPI30Configuration.ALREADY_EXISTS;
 import static org.duckdns.ibooku.config.OpenAPI30Configuration.BAD_GATEWAY;
 import static org.duckdns.ibooku.config.OpenAPI30Configuration.BAD_REQUEST;
+import static org.duckdns.ibooku.config.OpenAPI30Configuration.EMAIL_NOT_VERIFIED;
+import static org.duckdns.ibooku.config.OpenAPI30Configuration.INVALID_CREDENTIALS;
 import static org.duckdns.ibooku.config.OpenAPI30Configuration.TOO_MANY_REQUESTS;
 import static org.duckdns.ibooku.config.OpenAPI30Configuration.UNSUPPORTED_MEDIA_TYPE;
 
@@ -64,15 +67,17 @@ public interface UserApi {
 
     @Operation(operationId = "join", summary = "가입", description = """
             인증 코드를 확인한 이메일로 가입한다.
-            이미 쓰는 이메일이나 닉네임이거나, 이메일 인증을 하지 않았거나, 인증한 지 30분이 지났으면 오류가 아니라 false로 응답한다.
+            이미 쓰는 이메일이면 409(`EMAIL_EXISTS`), 이미 쓰는 닉네임이면 409(`NICKNAME_EXISTS`)로 응답한다.
+            이메일 인증을 하지 않았거나 인증한 지 30분이 지났으면 403(`EMAIL_NOT_VERIFIED`)으로 응답한다.
             """)
-    @ApiResponse(responseCode = "200", description = "가입하면 true, 가입할 수 없으면 false", content = @Content(
+    @ApiResponse(responseCode = "200", description = "가입 성공. 항상 true", content = @Content(
             schema = @Schema(type = "boolean"),
             examples = {
-                    @ExampleObject(name = "가입 성공", value = "true"),
-                    @ExampleObject(name = "중복 또는 이메일 미인증", value = "false")
+                    @ExampleObject(name = "가입 성공", value = "true")
             }))
     @ApiResponse(responseCode = "400", ref = BAD_REQUEST)
+    @ApiResponse(responseCode = "403", ref = EMAIL_NOT_VERIFIED)
+    @ApiResponse(responseCode = "409", ref = ALREADY_EXISTS)
     @ApiResponse(responseCode = "415", ref = UNSUPPORTED_MEDIA_TYPE)
     @PostMapping("/join")
     boolean join(@Valid @RequestBody JoinRequestDTO joinRequest);
@@ -80,10 +85,10 @@ public interface UserApi {
     @Operation(operationId = "login", summary = "로그인", description = """
             이메일과 비밀번호를 확인하고 회원 정보를 돌려준다.
             성공하면 24시간 동안 쓸 수 있는 `accessToken`을 발급한다. 로그인이 필요한 API에 `Authorization: Bearer` 헤더로 보낸다.
-            이메일이나 비밀번호가 틀리면 401이 아니라 `result`가 false인 200으로 응답한다.
+            가입하지 않은 이메일이거나 비밀번호가 틀리면 구분하지 않고 401(`INVALID_CREDENTIALS`)로 응답한다.
             같은 IP와 이메일로 10분에 10번까지 시도할 수 있고, 성공하면 횟수가 초기화된다.
             """)
-    @ApiResponse(responseCode = "200", description = "로그인 결과", content = @Content(schema = @Schema(implementation = LoginResponseDTO.class), examples = {
+    @ApiResponse(responseCode = "200", description = "로그인 성공", content = @Content(schema = @Schema(implementation = LoginResponseDTO.class), examples = {
             @ExampleObject(name = "로그인 성공", value = """
                     {
                       "email": "demo1@example.com",
@@ -94,20 +99,10 @@ public interface UserApi {
                       "accessToken": "header.payload.signature",
                       "expiresIn": 86400
                     }
-                    """),
-            @ExampleObject(name = "로그인 실패", value = """
-                    {
-                      "email": null,
-                      "gender": null,
-                      "birth": null,
-                      "nickname": null,
-                      "result": false,
-                      "accessToken": null,
-                      "expiresIn": null
-                    }
                     """)
     }))
     @ApiResponse(responseCode = "400", ref = BAD_REQUEST)
+    @ApiResponse(responseCode = "401", ref = INVALID_CREDENTIALS)
     @ApiResponse(responseCode = "415", ref = UNSUPPORTED_MEDIA_TYPE)
     @ApiResponse(responseCode = "429", ref = TOO_MANY_REQUESTS)
     @PostMapping("/login")
