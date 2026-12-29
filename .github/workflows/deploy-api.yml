@@ -10,6 +10,7 @@ permissions:
   contents: read
 
 jobs:
+  # PR에서는 빌드와 테스트만 한다. 이미지 푸시와 운영 배포는 main에 푸시될 때만 한다.
   build:
     runs-on: ubuntu-latest
     steps:
@@ -30,6 +31,13 @@ jobs:
 
     - name: Build with Gradle Wrapper
       run: ./gradlew build
+
+  publish:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
 
     # 3. docker Image 메타데이터 생성 및 관리
     - name: Docker Meta
@@ -64,10 +72,9 @@ jobs:
         labels: ${{ steps.docker_meta.outputs.labels }}
 
   deploy:
-    needs: build
+    needs: publish
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
       # 7. 서버 SSH 접속 후 docker 컨테이너 배포
       - name: ssh deploy
         uses: appleboy/ssh-action@v1.2.5
