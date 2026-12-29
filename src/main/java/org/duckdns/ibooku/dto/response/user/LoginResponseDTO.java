@@ -20,6 +20,12 @@ public record LoginResponseDTO(
         @Nullable String nickname,
 
         @Schema(description = "로그인 성공 여부", example = "true", requiredMode = Schema.RequiredMode.REQUIRED)
-        boolean result
+        boolean result,
+
+        @Schema(description = "로그인이 필요한 API에 `Authorization: Bearer` 헤더로 보내는 토큰", example = "header.payload.signature", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Nullable String accessToken,
+
+        @Schema(description = "토큰이 만료될 때까지 남은 시간(초)", example = "86400", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Nullable Long expiresIn
 ) {
 }

@@ -78,7 +78,8 @@ public interface UserApi {
     boolean join(@Valid @RequestBody JoinRequestDTO joinRequest);
 
     @Operation(operationId = "login", summary = "로그인", description = """
-            이메일과 비밀번호를 확인하고 회원 정보를 돌려준다. 토큰은 발급하지 않는다.
+            이메일과 비밀번호를 확인하고 회원 정보를 돌려준다.
+            성공하면 24시간 동안 쓸 수 있는 `accessToken`을 발급한다. 로그인이 필요한 API에 `Authorization: Bearer` 헤더로 보낸다.
             이메일이나 비밀번호가 틀리면 401이 아니라 `result`가 false인 200으로 응답한다.
             같은 IP와 이메일로 10분에 10번까지 시도할 수 있고, 성공하면 횟수가 초기화된다.
             """)
@@ -89,7 +90,9 @@ public interface UserApi {
                       "gender": "F",
                       "birth": "19990101",
                       "nickname": "데모일",
-                      "result": true
+                      "result": true,
+                      "accessToken": "header.payload.signature",
+                      "expiresIn": 86400
                     }
                     """),
             @ExampleObject(name = "로그인 실패", value = """
@@ -98,7 +101,9 @@ public interface UserApi {
                       "gender": null,
                       "birth": null,
                       "nickname": null,
-                      "result": false
+                      "result": false,
+                      "accessToken": null,
+                      "expiresIn": null
                     }
                     """)
     }))

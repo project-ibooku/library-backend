@@ -9,6 +9,7 @@ import org.duckdns.ibooku.dto.request.user.SendEmailRequestDTO;
 import org.duckdns.ibooku.dto.request.user.ValidateEmailRequestDTO;
 import org.duckdns.ibooku.dto.response.user.LoginResponseDTO;
 import org.duckdns.ibooku.entity.user.User;
+import org.duckdns.ibooku.service.user.AccessTokenService;
 import org.duckdns.ibooku.service.user.UserService;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class UserController implements UserApi {
     private final UserService userService;
+    private final AccessTokenService accessTokenService;
 
     @Override
     public boolean sendEmail(SendEmailRequestDTO sendEmailRequest) {
@@ -48,6 +50,8 @@ public class UserController implements UserApi {
                 .gender(user.getGender())
                 .birth(user.getBirth())
                 .result(true)
+                .accessToken(accessTokenService.issue(user.getId()))
+                .expiresIn(AccessTokenService.VALIDITY.toSeconds())
                 .build();
     }
 
