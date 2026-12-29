@@ -15,6 +15,7 @@ import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Size;
 import org.duckdns.ibooku.dto.request.review.ReviewRequestDTO;
+import org.duckdns.ibooku.dto.request.review.SortType;
 import org.duckdns.ibooku.dto.response.review.ReviewResponseDTO;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -71,9 +72,8 @@ public interface ReviewApi {
             @RequestParam(required = false) String email,
             @Parameter(description = "true면 스포일러가 있는 리뷰를 뺀다.", example = "false")
             @RequestParam boolean isSpoilerNone,
-            @Parameter(description = "정렬 순서. new는 최신순, asc는 평점 낮은 순, desc는 평점 높은 순이다. 그 밖의 값은 오류 없이 최신순으로 처리한다.",
-                    schema = @Schema(type = "string", allowableValues = {"new", "asc", "desc"}, example = "new"))
-            @RequestParam String sortType,
+            @Parameter(description = "정렬 순서. NEW는 최신순, ASC는 평점 낮은 순, DESC는 평점 높은 순이다. 대소문자를 구분하지 않으며 그 밖의 값은 400이다.", example = "NEW")
+            @RequestParam SortType sortType,
             HttpServletRequest request);
 
     @Operation(operationId = "writeReview", summary = "리뷰 작성", description = """

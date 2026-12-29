@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.duckdns.ibooku.controller.api.ReviewApi;
 import org.duckdns.ibooku.dto.request.review.ReviewRequestDTO;
+import org.duckdns.ibooku.dto.request.review.SortType;
 import org.duckdns.ibooku.dto.response.review.ReviewResponseDTO;
 import org.duckdns.ibooku.service.review.ReviewService;
 import org.duckdns.ibooku.service.user.AccessTokenService;
@@ -19,7 +20,7 @@ public class ReviewController implements ReviewApi {
     private final AccessTokenService accessTokenService;
 
     @Override
-    public List<ReviewResponseDTO> list(String isbn, String email, boolean isSpoilerNone, String sortType, HttpServletRequest request) {
+    public List<ReviewResponseDTO> list(String isbn, String email, boolean isSpoilerNone, SortType sortType, HttpServletRequest request) {
         return reviewService.list(isbn, accessTokenService.findUserId(request), isSpoilerNone, sortType);
     }
 

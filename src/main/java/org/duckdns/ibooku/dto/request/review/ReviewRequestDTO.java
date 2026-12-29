@@ -21,8 +21,8 @@ public record ReviewRequestDTO(
         @Schema(description = "스포일러 포함 여부. 보내지 않으면 false", example = "false")
         boolean spoiler,
 
-        @Schema(description = "평점. 보내지 않으면 0", example = "4.5")
-        @DecimalMin("0") @DecimalMax("5") double point,
+        @Schema(description = "평점(0~5)", example = "4.5")
+        @NotNull @DecimalMin("0") @DecimalMax("5") Double point,
 
         @Schema(description = "작성 위치의 위도. 위치를 남기지 않으면 null", example = "37.567")
         @Nullable @DecimalMin("-90") @DecimalMax("90") Double lat,
