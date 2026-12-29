@@ -56,6 +56,18 @@ logging:
         # 검증 오류(400) 로그에 비밀번호 같은 입력값이 남지 않게 한다.
         org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolver: error
 
+springdoc:
+    default-produces-media-type: application/json
+    api-docs:
+        enabled: ${SWAGGER_ENABLED:true}
+    swagger-ui:
+        enabled: ${SWAGGER_ENABLED:true}
+        tags-sorter: alpha
+        operations-sorter: alpha
+    model-converters:
+        java-nullable-property-customizer:
+            enabled: true # @Nullable 필드를 문서에 null 허용으로 표시한다.
+
 api-key:
     library-bigdata: ${KEY_LIBRARY_BIGDATA:}
     nl: ${KEY_NL:}
