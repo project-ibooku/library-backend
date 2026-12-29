@@ -1,1 +1,170 @@
 # library-backend
+
+I Book U(아이북유)의 백엔드 API 서버입니다. 도서를 검색하고, 리뷰를 위치와 함께 남기고, 주변 도서관에서 책을 빌릴 수 있는지 확인하는 Android 앱에 데이터를 제공합니다.
+
+## 구성
+
+```mermaid
+flowchart LR
+    app[Android 앱] -->|HTTPS 8080| api[Spring Boot API]
+    api --> db[(MariaDB)]
+    api --> nl[국립중앙도서관 Open API]
+    api --> bigdata[도서관 정보나루 Open API]
+    api --> smtp[메일 서버]
+```
+
+| 경로 | 내용 |
+|---|---|
+| `src/main/java/org/duckdns/ibooku/controller` | API 엔드포인트 |
+| `src/main/java/org/duckdns/ibooku/service` | 도서, 도서관, 리뷰, 사용자 기능 |
+| `src/main/java/org/duckdns/ibooku/client` | 외부 도서 API 호출 |
+| `src/main/java/org/duckdns/ibooku/repository`, `entity` | DB 조회와 테이블 매핑 |
+| `docker/mariadb/init` | 로컬 DB 스키마와 데모 데이터 |
+| `.github/workflows/deploy-api.yml` | 빌드, 이미지 푸시, 운영 배포 |
+
+## 기능
+
+- **도서**: 국립중앙도서관에서 도서를 검색하고, 도서관 정보나루에서 표지와 소개를 가져와 평균 평점과 함께 보여줍니다.
+- **도서관**: 현재 위치에서 위도와 경도가 각각 0.05도(약 5km) 안에 있는 도서관의 거리와 대출 가능 여부를 보여줍니다.
+- **리뷰**: 평점, 스포일러 여부, 위치를 담아 리뷰를 쓰고 도서별 또는 주변 위치별로 조회합니다.
+- **회원**: 이메일 인증 코드를 확인한 뒤 가입하고 로그인합니다.
+
+## API 목록
+
+서버를 띄운 뒤 `/swagger-ui/index.html`에서 요청과 응답 형식을 확인할 수 있습니다.
+
+![로컬에서 실행한 Swagger 화면](docs/images/swagger.png)
+
+| 메서드 | 경로 | 설명 | 요청 값 |
+|---|---|---|---|
+| GET | `/book/search` | 도서 검색 | `keyword` |
+| GET | `/book/info` | ISBN으로 도서 조회. 없으면 본문이 빈 200 | `isbn` |
+| GET | `/library/list` | 주변 도서관과 대출 가능 여부 | `isbn`, `lat`, `lon` |
+| GET | `/review/list` | 도서별 리뷰 | `isbn`, `email`, `isSpoilerNone`, `sortType`(`new`, `asc`, `desc`) |
+| GET | `/review/place` | 주변 리뷰 | `email`, `lat`, `lon` |
+| POST | `/review/write` | 리뷰 작성 | `email`, `isbn`, `content`, `point`(0~5), `spoiler`, `lat`, `lon` |
+| POST | `/user/send-email` | 인증 코드 발송 | `email` |
+| POST | `/user/validate-email` | 인증 코드 확인. 코드는 5분 동안 유효 | `email`, `code` |
+| POST | `/user/join` | 가입. 코드 확인 후 30분 안에 요청 | `email`, `password`, `gender`(`M`, `F`), `birth`(`yyyyMMdd`), `nickname` |
+| POST | `/user/login` | 로그인. 실패하면 `result`가 `false` | `email`, `password` |
+| GET | `/user/email-check` | 가입된 이메일이면 `true` | `email` |
+| GET | `/user/nickname-check` | 사용 중인 닉네임이면 `true` | `nickname` |
+
+| 상태 코드 | 뜻 |
+|---|---|
+| 400 | 요청 값이 없거나 형식이 잘못됨 |
+| 429 | 시도 횟수 초과. 10분 동안 인증 메일 5번, 코드 확인 5번(새 코드를 받으면 초기화), 로그인 실패 10번까지 허용 |
+| 502 | 외부 도서 API나 메일 서버 호출 실패 |
+
+> 아직 토큰 인증이 없습니다. 리뷰 API는 요청에 담긴 `email`을 그대로 믿으므로 본인 확인이 되지 않습니다.
+
+## 구동법
+
+### Docker로 실행
+
+Docker와 Docker Compose만 있으면 됩니다.
+
+```bash
+cp .env.example .env
+# .env에 MARIADB_USERNAME과 MARIADB_PASSWORD를 원하는 값으로 적습니다.
+docker compose up --build
+```
+
+`docker compose` 명령이 없고 `docker-compose`만 설치된 환경에서는 아래 명령을 포함해 모두 `docker-compose`로 바꿔 실행합니다. (예: `docker-compose up --build`)
+
+- API: http://localhost:8080
+- Swagger: http://localhost:8080/swagger-ui/index.html
+- DB: `localhost:3306`, 데이터베이스 `ibooku`
+
+DB를 처음 만들 때 스키마와 데모 데이터가 들어갑니다. **데모 데이터의 도서관, 사용자, 리뷰는 모두 지어낸 가짜입니다.** `demo1@example.com` / `Demo1234!`로 로그인할 수 있고, 서울시청 근처(위도 37.5665, 경도 126.9780)에서 주변 리뷰를 조회할 수 있습니다.
+
+외부 API 키가 없으면 도서 검색과 도서 정보, 주변 도서관 조회는 502로 응답할 수 있습니다. 메일 계정이 없으면 새로 가입할 수 없습니다.
+
+`.env`의 DB 계정은 DB를 처음 만들 때만 적용됩니다. 계정을 바꾸거나 데이터를 처음 상태로 되돌리려면 볼륨을 지웁니다.
+
+```bash
+docker compose down -v
+```
+
+### JDK로 직접 실행
+
+JDK 25가 필요합니다.
+
+```bash
+docker compose up -d db
+# .env에 SSL_ENABLED=false를 추가합니다.
+./gradlew bootRun
+```
+
+앱은 실행한 폴더의 `.env`를 읽습니다. DB 주소를 따로 적지 않으면 `localhost:3306`에 접속합니다.
+
+### 테스트
+
+```bash
+./gradlew build
+```
+
+메모리 DB(H2)와 모의 외부 API를 쓰므로 DB, 키, 네트워크 설정이 필요 없습니다.
+
+## 환경변수
+
+`.env.example`을 `.env`로 복사해 씁니다. `.env`는 커밋하지 않습니다.
+
+| 이름 | 설명 | 기본값 |
+|---|---|---|
+| `MARIADB_USERNAME`, `MARIADB_PASSWORD` | DB 계정 (필수) | |
+| `KEY_NL` | 국립중앙도서관 Open API 인증키 | |
+| `KEY_LIBRARY_BIGDATA` | 도서관 정보나루 Open API 인증키 | |
+| `MAIL_USERNAME`, `MAIL_PASSWORD` | 인증 메일을 보낼 계정과 앱 비밀번호 | |
+| `SSL_KEYSTORE_PASSWORD` | HTTPS 키 저장소 비밀번호 | |
+| `MARIADB_URL` | DB 접속 주소(JDBC) | 직접 실행: `jdbc:mariadb://localhost:3306/ibooku`<br>운영 이미지: `Dockerfile`에 적힌 주소 |
+| `SSL_ENABLED` | HTTPS 사용 여부 | `true` (compose는 `false`) |
+| `SSL_KEYSTORE` | PKCS12 키 저장소 위치 | `classpath:keystore.p12` |
+| `MAIL_HOST`, `MAIL_PORT` | 메일 서버. STARTTLS를 지원해야 함 | `smtp.gmail.com`, `587` |
+| `NL_BASE_URL`, `LIBRARY_BIGDATA_BASE_URL` | 외부 API 주소. 모의 서버로 바꿀 때 사용 | 실제 API 주소 |
+| `CORS_ALLOWED_ORIGINS` | 웹에서 호출할 때 허용할 출처(쉼표로 구분) | 없음 |
+| `API_PORT`, `DB_PORT` | compose가 내 컴퓨터에 여는 포트 | `8080`, `3306` |
+
+값을 적지 않는 선택 항목은 `이름=`으로 비워 두지 말고 줄을 지우거나 주석으로 둡니다. 빈 값이 기본값을 덮어씁니다.
+
+### 키 발급 방법
+
+신청 화면은 바뀔 수 있으니 각 누리집의 안내를 함께 확인하세요.
+
+- **국립중앙도서관 (`KEY_NL`)**: [국립중앙도서관](https://www.nl.go.kr)에 통합 회원으로 가입한 뒤 누리집의 Open API 안내에서 인증키를 신청합니다.
+- **도서관 정보나루 (`KEY_LIBRARY_BIGDATA`)**: [도서관 정보나루](https://www.data4library.kr)에 가입한 뒤 마이페이지의 인증키 메뉴에서 이용 목적을 적어 신청합니다. 승인된 뒤에 쓸 수 있고 하루 호출 횟수에 제한이 있습니다.
+- **메일 (`MAIL_USERNAME`, `MAIL_PASSWORD`)**: Gmail 계정에 2단계 인증을 켠 뒤 [앱 비밀번호](https://myaccount.google.com/apppasswords)를 만들어 `MAIL_PASSWORD`에 적습니다. 계정 비밀번호를 적지 않습니다. ([Google 도움말](https://support.google.com/accounts/answer/185833?hl=ko))
+- **HTTPS (`SSL_KEYSTORE_PASSWORD`)**: 키 저장소를 만들 때 정한 비밀번호입니다. 인증서를 새로 받으면 `openssl pkcs12 -export -in fullchain.pem -inkey privkey.pem -out keystore.p12`로 만들고, 그 파일의 위치를 `SSL_KEYSTORE`에 `file:/경로/keystore.p12` 형식으로 적습니다.
+
+## 배포
+
+`main`에 푸시하면 GitHub Actions가 테스트, Docker Hub 푸시, 운영 서버 배포를 차례로 실행합니다. PR에서는 빌드와 테스트만 합니다. 운영 컨테이너는 서버의 `$HOME/ibooku/.env`를 읽습니다.
+
+저장소의 Actions secrets에 다음 값이 필요합니다.
+
+- `DOCKERHUB_USERNAME`, `DOCKERHUB_PASSWORD`
+- `DOCKER_IMAGE_API`, `DOCKER_CONTAINER_API`
+- `SERVER_HOST`, `SERVER_USERNAME`, `SERVER_KEY`
+
+## 라이브러리
+
+| 이름 | 버전 | 용도 |
+|---|---|---|
+| JDK (Eclipse Temurin) | 25 | 실행 환경 |
+| Gradle | 9.9.4 | 빌드 |
+| Spring Boot | 4.2.1 | Web MVC, Data JPA, Security, Validation, Mail |
+| MariaDB / MariaDB Connector/J | 11.8(로컬) / 3.5.11 | DB |
+| springdoc-openapi | 3.3.1 | Swagger UI |
+| Gson | 2.14.0 | 외부 API 응답 해석 |
+| Lombok | 1.18.48 | 반복 코드 생성 |
+| JUnit, H2 | 6.1.3, 2.5.252 | 테스트 |
+
+버전을 따로 적지 않은 라이브러리는 Spring Boot가 관리하는 버전을 씁니다.
+
+## 역할 분담
+
+| 이름 | 담당 |
+|---|---|
+| 한재용 ([@rigizer](https://github.com/rigizer)) | 백엔드 API, DB 설계, 외부 API 연동, 배포 자동화 |
+
+이 저장소의 커밋 이력으로 확인되는 내용만 적었습니다. 앱은 별도 저장소(`library-android`)에 있습니다.
