@@ -41,6 +41,13 @@ class OpenApiDocsTests {
     }
 
     @Test
+    void Swagger_화면을_열_수_있다() throws Exception {
+        for (String path : new String[]{"/swagger-ui/index.html", "/swagger-ui/swagger-ui-bundle.js", "/v3/api-docs/swagger-config"}) {
+            assertThat(get(path).statusCode()).as(path).isEqualTo(200);
+        }
+    }
+
+    @Test
     void 모든_API에_요약과_설명과_고유한_operationId가_있다() {
         Set<String> operationIds = new HashSet<>();
         forEachOperation((name, operation) -> {

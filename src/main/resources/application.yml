@@ -11,6 +11,8 @@ spring:
     web:
         locale: ko_KR # 입력 오류의 안내 문구를 서버나 기기의 언어와 관계없이 한국어로 보낸다.
         locale-resolver: fixed
+        resources:
+            add-mappings: false # 정적 파일이 없다. 켜 두면 Swagger를 꺼도 /webjars의 기본 화면이 열린다.
 
     config:
         import: "optional:file:.env[.properties]" # 로컬 실행용. 운영은 docker --env-file로 주입한다.
