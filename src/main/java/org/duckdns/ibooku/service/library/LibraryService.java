@@ -12,7 +12,6 @@ import org.duckdns.ibooku.util.JSONUtils;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -37,12 +36,12 @@ public class LibraryService {
                             .website(library.getWebsite())
                             .lat(library.getLat())
                             .lon(library.getLon())
-                            .isBookExist(isBookExist)
+                            .bookExist(isBookExist)
                             .distance(distance)
                             .build();
                     }
                 )
-                .collect(Collectors.toList());
+                .toList();
     }
 
     private boolean isBookExist(String isbn, String libCode) {

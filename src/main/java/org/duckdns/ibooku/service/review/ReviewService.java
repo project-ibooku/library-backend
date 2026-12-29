@@ -21,7 +21,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -31,32 +30,17 @@ public class ReviewService {
     private final UserRepository userRepository;
 
     public List<ReviewResponseDTO> list(String isbn, String email, boolean isSpoilerNone, String sortType) {
-        List<Review> reviews;
-
-        switch(sortType) {
-            case "desc":
-                if (isSpoilerNone == false) {
-                    reviews = reviewRepository.findReviewsByIsbnOrderByPointDesc(isbn);
-                } else {
-                    reviews = reviewRepository.findReviewsByIsbnAndIsSpoilerNoneOrderByPointDesc(isbn);
-                }
-                break;
-            case "asc":
-                if (isSpoilerNone == false) {
-                    reviews = reviewRepository.findReviewsByIsbnOrderByPointAsc(isbn);
-                } else {
-                    reviews = reviewRepository.findReviewsByIsbnAndIsSpoilerNoneOrderByPointAsc(isbn);
-                }
-                break;
-            case "new":
-            default:
-                if (isSpoilerNone == false) {
-                    reviews = reviewRepository.findReviewsByIsbnOrderByIdDesc(isbn);
-                } else {
-                    reviews = reviewRepository.findReviewsByIsbnAndIsSpoilerNoneOrderByIdDesc(isbn);
-                }
-                break;
-        }
+        List<Review> reviews = switch (sortType) {
+            case "desc" -> isSpoilerNone
+                    ? reviewRepository.findReviewsByIsbnAndIsSpoilerNoneOrderByPointDesc(isbn)
+                    : reviewRepository.findReviewsByIsbnOrderByPointDesc(isbn);
+            case "asc" -> isSpoilerNone
+                    ? reviewRepository.findReviewsByIsbnAndIsSpoilerNoneOrderByPointAsc(isbn)
+                    : reviewRepository.findReviewsByIsbnOrderByPointAsc(isbn);
+            default -> isSpoilerNone
+                    ? reviewRepository.findReviewsByIsbnAndIsSpoilerNoneOrderByIdDesc(isbn)
+                    : reviewRepository.findReviewsByIsbnOrderByIdDesc(isbn);
+        };
 
         return reviews.stream()
                 .map(review -> ReviewResponseDTO.builder()
@@ -68,25 +52,25 @@ public class ReviewService {
                         .content(review.getContent())
                         .spoiler(review.isSpoiler())
                         .createdAt(review.getCreatedAt())
-                        .isWriter(review.getUser().getEmail().equals(email) ? true : false)
+                        .writer(review.getUser().getEmail().equals(email))
                         .build())
-                .collect(Collectors.toList());
+                .toList();
     }
 
     public void write(ReviewRequestDTO reviewRequest) {
-        User user = userRepository.findFirstByEmailOrderByIdAsc(reviewRequest.getEmail());
+        User user = userRepository.findFirstByEmailOrderByIdAsc(reviewRequest.email());
         if (user == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "가입되지 않은 사용자입니다.");
         }
 
         Review review = Review.builder()
                 .user(user)
-                .isbn(reviewRequest.getIsbn())
-                .content(reviewRequest.getContent())
-                .lat(reviewRequest.getLat())
-                .lon(reviewRequest.getLon())
-                .point(reviewRequest.getPoint())
-                .spoiler(reviewRequest.isSpoiler())
+                .isbn(reviewRequest.isbn())
+                .content(reviewRequest.content())
+                .lat(reviewRequest.lat())
+                .lon(reviewRequest.lon())
+                .point(reviewRequest.point())
+                .spoiler(reviewRequest.spoiler())
                 .build();
 
         reviewRepository.save(review);
@@ -125,7 +109,7 @@ public class ReviewService {
                     .lon(review.getLon())
                     .spoiler(review.isSpoiler())
                     .createdAt(review.getCreatedAt())
-                    .isWriter(review.getUser().getEmail().equals(email))
+                    .writer(review.getUser().getEmail().equals(email))
                     .build());
         }
 

@@ -21,7 +21,7 @@ public class UserController {
 
     @PostMapping("/send-email")
     public boolean sendEmail(@Valid @RequestBody SendEmailRequestDTO sendEmailRequest) {
-        return userService.sendEmail(sendEmailRequest.getEmail());
+        return userService.sendEmail(sendEmailRequest.email());
     }
 
     @PostMapping("/validate-email")
