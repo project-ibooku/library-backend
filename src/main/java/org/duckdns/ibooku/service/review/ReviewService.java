@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.duckdns.ibooku.client.ExternalApiException;
 import org.duckdns.ibooku.client.NationalLibraryClient;
 import org.duckdns.ibooku.dto.request.review.ReviewRequestDTO;
+import org.duckdns.ibooku.dto.request.review.SortType;
 import org.duckdns.ibooku.dto.response.review.ReviewResponseDTO;
 import org.duckdns.ibooku.entity.review.Review;
 import org.duckdns.ibooku.entity.user.User;
@@ -31,15 +32,15 @@ public class ReviewService {
     private final ReviewRepository reviewRepository;
     private final UserRepository userRepository;
 
-    public List<ReviewResponseDTO> list(String isbn, Integer viewerId, boolean isSpoilerNone, String sortType) {
+    public List<ReviewResponseDTO> list(String isbn, Integer viewerId, boolean isSpoilerNone, SortType sortType) {
         List<Review> reviews = switch (sortType) {
-            case "desc" -> isSpoilerNone
+            case DESC -> isSpoilerNone
                     ? reviewRepository.findReviewsByIsbnAndIsSpoilerNoneOrderByPointDesc(isbn)
                     : reviewRepository.findReviewsByIsbnOrderByPointDesc(isbn);
-            case "asc" -> isSpoilerNone
+            case ASC -> isSpoilerNone
                     ? reviewRepository.findReviewsByIsbnAndIsSpoilerNoneOrderByPointAsc(isbn)
                     : reviewRepository.findReviewsByIsbnOrderByPointAsc(isbn);
-            default -> isSpoilerNone
+            case NEW -> isSpoilerNone
                     ? reviewRepository.findReviewsByIsbnAndIsSpoilerNoneOrderByIdDesc(isbn)
                     : reviewRepository.findReviewsByIsbnOrderByIdDesc(isbn);
         };

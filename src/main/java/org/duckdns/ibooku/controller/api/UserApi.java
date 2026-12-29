@@ -124,7 +124,7 @@ public interface UserApi {
             @RequestParam @Size(max = 200) String email);
 
     @Operation(operationId = "checkNickname", summary = "닉네임 중복 확인", description = """
-            사용 중인 닉네임인지 확인한다. 가입할 때는 20자까지만 쓸 수 있다.
+            사용 중인 닉네임인지 확인한다. 가입할 때와 같이 20자까지 받는다.
             """)
     @ApiResponse(responseCode = "200", description = "이미 사용 중이면 true, 쓸 수 있으면 false", content = @Content(
             schema = @Schema(type = "boolean"),
@@ -136,5 +136,5 @@ public interface UserApi {
     @GetMapping("/nickname-check")
     boolean nicknameCheck(
             @Parameter(description = "확인할 닉네임", example = "데모일")
-            @RequestParam @Size(max = 200) String nickname);
+            @RequestParam @Size(max = 20) String nickname);
 }

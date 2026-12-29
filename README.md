@@ -42,15 +42,15 @@ flowchart LR
 | GET | `/book/search` | 도서 검색 | `keyword` |
 | GET | `/book/info` | ISBN으로 도서 조회. 없으면 404 | `isbn` |
 | GET | `/library/list` | 주변 도서관과 대출 가능 여부(`loanStatus`: `AVAILABLE`, `NOT_AVAILABLE`, 확인하지 못하면 `UNKNOWN`) | `isbn`, `lat`, `lon` |
-| GET | `/review/list` | 도서별 리뷰 | `isbn`, `isSpoilerNone`, `sortType`(`new`, `asc`, `desc`) |
+| GET | `/review/list` | 도서별 리뷰 | `isbn`, `isSpoilerNone`, `sortType`(`NEW`, `ASC`, `DESC`, 대소문자 구분 없음) |
 | GET | `/review/place` | 주변 리뷰 | `lat`, `lon` |
 | POST | `/review/write` | 리뷰 작성. 로그인 필요 | `isbn`, `content`, `point`(0~5), `spoiler`, `lat`, `lon` |
 | POST | `/user/send-email` | 인증 코드 발송 | `email` |
 | POST | `/user/validate-email` | 인증 코드 확인. 코드는 5분 동안 유효 | `email`, `code` |
-| POST | `/user/join` | 가입. 코드 확인 후 30분 안에 요청 | `email`, `password`, `gender`(`M`, `F`), `birth`(`yyyyMMdd`), `nickname` |
+| POST | `/user/join` | 가입. 코드 확인 후 30분 안에 요청 | `email`, `password`, `gender`(`M`, `F`), `birth`(`yyyyMMdd`, 실제로 있는 지난 날짜), `nickname` |
 | POST | `/user/login` | 로그인. 성공하면 24시간 동안 쓰는 `accessToken`을 발급 | `email`, `password` |
 | GET | `/user/email-check` | 가입된 이메일이면 `true` | `email` |
-| GET | `/user/nickname-check` | 사용 중인 닉네임이면 `true` | `nickname` |
+| GET | `/user/nickname-check` | 사용 중인 닉네임이면 `true` | `nickname`(20자 이하) |
 | GET | `/external/keywords` | 연관 검색어(국립중앙도서관 제목 검색) | `keyword`(100자 이하) |
 | GET | `/external/popular-books` | 인기 대출 도서(도서관 정보나루) | `startDt`, `endDt`(`yyyy-MM-dd`, 366일 이하) |
 | POST | `/external/pedestrian-route` | 도보 경로(TMAP) | `startX`, `startY`, `endX`, `endY`(X는 경도, Y는 위도, 국내 좌표), `startName`, `endName` |

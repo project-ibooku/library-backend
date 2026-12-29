@@ -37,6 +37,9 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.Base64;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -236,6 +239,39 @@ class ApiTests {
                 .andExpect(status().isBadRequest());
         mockMvc.perform(get("/library/list").param("isbn", ISBN).param("lat", "NaN").param("lon", "0")).andExpect(status().isBadRequest());
         mockMvc.perform(get("/review/place").param("email", "").param("lat", "91").param("lon", "0")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 생년월일은_실제로_있는_지난_날짜만_받는다() throws Exception {
+        String tomorrow = LocalDate.now(ZoneId.of("Asia/Seoul")).plusDays(1).format(DateTimeFormatter.BASIC_ISO_DATE);
+        for (String birth : new String[]{"20230229", "19991301", "00000000", "99999999", "1999-1-1", tomorrow}) {
+            joinWithBirth(birth).andExpect(status().isBadRequest());
+        }
+        // 입력 검증을 통과하면 이메일 미인증(403)으로 응답한다.
+        for (String birth : new String[]{"20240229", "19990101", LocalDate.now(ZoneId.of("Asia/Seoul")).format(DateTimeFormatter.BASIC_ISO_DATE)}) {
+            joinWithBirth(birth).andExpect(status().isForbidden());
+        }
+    }
+
+    @Test
+    void 평점이_없거나_정렬_순서를_모르거나_닉네임이_길면_400이다() throws Exception {
+        saveUser(email, "작성자");
+        for (String point : new String[]{"", ", \"point\": null", ", \"point\": -0.1", ", \"point\": \"NaN\""}) {
+            mockMvc.perform(post("/review/write").header("Authorization", token()).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"isbn\": \"" + ISBN + "\", \"content\": \"\"" + point + "}")).andExpect(status().isBadRequest());
+        }
+        for (String sortType : new String[]{"NEW", "ASC", "DESC", "new"}) {
+            list(sortType, false);
+        }
+        for (String sortType : new String[]{"old", ""}) {
+            mockMvc.perform(get("/review/list").param("isbn", ISBN).param("isSpoilerNone", "false").param("sortType", sortType)).andExpect(status().isBadRequest());
+        }
+        mockMvc.perform(get("/user/nickname-check").param("nickname", "가".repeat(20))).andExpect(status().isOk());
+        mockMvc.perform(get("/user/nickname-check").param("nickname", "가".repeat(21))).andExpect(status().isBadRequest());
+    }
+
+    private ResultActions joinWithBirth(String birth) throws Exception {
+        return postJson("/user/join", "{\"email\": \"" + email + "\", \"password\": \"Demo1234!\", \"gender\": \"M\", \"birth\": \"" + birth + "\", \"nickname\": \"새이름\"}");
     }
 
     @Test
