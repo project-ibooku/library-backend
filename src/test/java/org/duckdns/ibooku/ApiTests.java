@@ -9,6 +9,7 @@ import org.duckdns.ibooku.repository.EmailRepository;
 import org.duckdns.ibooku.repository.LibraryRepository;
 import org.duckdns.ibooku.repository.ReviewRepository;
 import org.duckdns.ibooku.repository.UserRepository;
+import org.duckdns.ibooku.service.user.AccessTokenService;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,6 +36,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -85,6 +87,8 @@ class ApiTests {
     private LibraryRepository libraryRepository;
     @Autowired
     private EmailRepository emailRepository;
+    @Autowired
+    private AccessTokenService accessTokenService;
     @MockitoBean
     private JavaMailSender javaMailSender;
 
@@ -157,7 +161,9 @@ class ApiTests {
 
         login("Demo1234!").andExpect(jsonPath("$.result").value(true))
                 .andExpect(jsonPath("$.email").value(email))
-                .andExpect(jsonPath("$.nickname").value("테스터"));
+                .andExpect(jsonPath("$.nickname").value("테스터"))
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.expiresIn").value(86400));
         login("wrong").andExpect(status().isOk()).andExpect(jsonPath("$.result").value(false));
     }
 
@@ -239,7 +245,9 @@ class ApiTests {
         write(email, 4.5, false).andExpect(content().string("true"));
         write(email, 2, true).andExpect(content().string("true"));
         write(email, 5.1, false).andExpect(status().isBadRequest());
-        write("nobody@example.com", 3, false).andExpect(status().isBadRequest());
+        write("nobody@example.com", 3, false).andExpect(status().isForbidden());
+        write("", 3, false).andExpect(status().isOk());
+        reviewRepository.delete(reviewRepository.findReviewsByIsbnOrderByIdDesc(ISBN).getFirst());
 
         list("asc", false).andExpect(jsonPath("$", hasSize(2))).andExpect(jsonPath("$[0].point").value(2.0));
         list("desc", false).andExpect(jsonPath("$[0].point").value(4.5));
@@ -262,6 +270,42 @@ class ApiTests {
 
         RESPONSES.clear();
         place().andExpect(status().isOk()).andExpect(jsonPath("$[0].bookName").value("")).andExpect(jsonPath("$[0].id").isNumber());
+    }
+
+    @Test
+    void 리뷰_작성은_로그인한_사용자만_할_수_있다() throws Exception {
+        saveUser(email, "작성자");
+        User deleted = saveUser("deleted@example.com", "탈퇴");
+        String deletedToken = "Bearer " + accessTokenService.issue(deleted.getId());
+        userRepository.delete(deleted);
+
+        String body = "{\"email\": \"" + email + "\", \"isbn\": \"" + ISBN + "\", \"content\": \"\", \"point\": 3}";
+        postJson("/review/write", body).andExpect(status().isUnauthorized()).andExpect(header().string("WWW-Authenticate", "Bearer"));
+        for (String token : new String[]{"Bearer wrong", "Bearer ", token() + "x", "Basic abc", unsigned(token()), deletedToken}) {
+            mockMvc.perform(post("/review/write").header("Authorization", token).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isUnauthorized());
+        }
+        assertThat(reviewRepository.count()).isZero();
+    }
+
+    @Test
+    void 리뷰_조회는_토큰이_없거나_잘못돼도_되고_writer는_토큰으로만_정한다() throws Exception {
+        User user = saveUser(email, "작성자");
+        reviewRepository.save(Review.builder().user(user).isbn(ISBN).content("").lat(37.5).lon(127.0).point(3).build());
+
+        for (String path : new String[]{"/review/list?isSpoilerNone=false&sortType=new&isbn=" + ISBN, "/review/place?lat=37.5&lon=127.0"}) {
+            mockMvc.perform(get(path).param("email", email)).andExpect(status().isOk()).andExpect(jsonPath("$[0].writer").value(false));
+            mockMvc.perform(get(path).header("Authorization", "Bearer wrong")).andExpect(status().isOk()).andExpect(jsonPath("$[0].writer").value(false));
+            mockMvc.perform(get(path).header("Authorization", token())).andExpect(status().isOk()).andExpect(jsonPath("$[0].writer").value(true));
+        }
+        // 만료된 토큰을 함께 보내도 로그인할 수 있어야 한다.
+        mockMvc.perform(get("/user/email-check").param("email", email).header("Authorization", "Bearer wrong")).andExpect(status().isOk());
+    }
+
+    /** 서명 알고리즘을 none으로 바꾼 토큰 */
+    private static String unsigned(String token) {
+        String header = Base64.getUrlEncoder().withoutPadding().encodeToString("{\"alg\":\"none\",\"typ\":\"JWT\"}".getBytes(StandardCharsets.UTF_8));
+        return "Bearer " + header + "." + token.split("\\.")[1] + ".";
     }
 
     // 도서와 도서관
@@ -445,12 +489,16 @@ class ApiTests {
         return postJson("/user/login", "{\"email\": \"" + email + "\", \"password\": \"" + password + "\"}");
     }
 
+    private String token() {
+        return "Bearer " + accessTokenService.issue(userRepository.findFirstByEmailOrderByIdAsc(email).getId());
+    }
+
     private ResultActions write(String email, double point, boolean spoiler) throws Exception {
-        return postJson("/review/write", "{\"email\": \"" + email + "\", \"isbn\": \"" + ISBN + "\", \"content\": \"\", \"point\": " + point + ", \"lat\": null, \"lon\": null, \"spoiler\": " + spoiler + "}");
+        return mockMvc.perform(post("/review/write").header("Authorization", token()).contentType(MediaType.APPLICATION_JSON).content("{\"email\": \"" + email + "\", \"isbn\": \"" + ISBN + "\", \"content\": \"\", \"point\": " + point + ", \"lat\": null, \"lon\": null, \"spoiler\": " + spoiler + "}"));
     }
 
     private ResultActions list(String sortType, boolean isSpoilerNone) throws Exception {
-        return mockMvc.perform(get("/review/list").param("isbn", ISBN).param("email", email)
+        return mockMvc.perform(get("/review/list").header("Authorization", token()).param("isbn", ISBN)
                 .param("isSpoilerNone", String.valueOf(isSpoilerNone)).param("sortType", sortType)).andExpect(status().isOk());
     }
 

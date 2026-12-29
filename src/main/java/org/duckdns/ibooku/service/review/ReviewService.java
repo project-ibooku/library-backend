@@ -9,18 +9,19 @@ import org.duckdns.ibooku.dto.request.review.ReviewRequestDTO;
 import org.duckdns.ibooku.dto.response.review.ReviewResponseDTO;
 import org.duckdns.ibooku.entity.review.Review;
 import org.duckdns.ibooku.entity.user.User;
+import org.duckdns.ibooku.error.ApiException;
+import org.duckdns.ibooku.error.ErrorCode;
 import org.duckdns.ibooku.repository.ReviewRepository;
 import org.duckdns.ibooku.repository.UserRepository;
 import org.duckdns.ibooku.util.JSONUtils;
 import org.duckdns.ibooku.util.StringUtils;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -29,7 +30,7 @@ public class ReviewService {
     private final ReviewRepository reviewRepository;
     private final UserRepository userRepository;
 
-    public List<ReviewResponseDTO> list(String isbn, String email, boolean isSpoilerNone, String sortType) {
+    public List<ReviewResponseDTO> list(String isbn, Integer viewerId, boolean isSpoilerNone, String sortType) {
         List<Review> reviews = switch (sortType) {
             case "desc" -> isSpoilerNone
                     ? reviewRepository.findReviewsByIsbnAndIsSpoilerNoneOrderByPointDesc(isbn)
@@ -52,15 +53,16 @@ public class ReviewService {
                         .content(review.getContent())
                         .spoiler(review.isSpoiler())
                         .createdAt(review.getCreatedAt())
-                        .writer(review.getUser().getEmail().equals(email))
+                        .writer(Objects.equals(review.getUser().getId(), viewerId))
                         .build())
                 .toList();
     }
 
-    public void write(ReviewRequestDTO reviewRequest) {
-        User user = userRepository.findFirstByEmailOrderByIdAsc(reviewRequest.email());
-        if (user == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "가입되지 않은 사용자입니다.");
+    public void write(ReviewRequestDTO reviewRequest, int userId) {
+        User user = userRepository.findById(userId).orElseThrow(() -> new ApiException(ErrorCode.UNAUTHORIZED));
+        String email = reviewRequest.email();
+        if (email != null && !email.isBlank() && !email.equalsIgnoreCase(user.getEmail())) {
+            throw new ApiException(ErrorCode.FORBIDDEN);
         }
 
         Review review = Review.builder()
@@ -76,7 +78,7 @@ public class ReviewService {
         reviewRepository.save(review);
     }
 
-    public List<ReviewResponseDTO> place(String email, double lat, double lon) {
+    public List<ReviewResponseDTO> place(Integer viewerId, double lat, double lon) {
         // 같은 도서는 한 번만 조회한다.
         Map<String, JsonObject> books = new HashMap<>();
         boolean bookAvailable = true;
@@ -109,7 +111,7 @@ public class ReviewService {
                     .lon(review.getLon())
                     .spoiler(review.isSpoiler())
                     .createdAt(review.getCreatedAt())
-                    .writer(review.getUser().getEmail().equals(email))
+                    .writer(Objects.equals(review.getUser().getId(), viewerId))
                     .build());
         }
 

@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import org.duckdns.ibooku.error.ErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -17,6 +18,7 @@ import java.net.http.HttpResponse;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.BiConsumer;
 
@@ -96,19 +98,31 @@ class OpenApiDocsTests {
 
         Map<Integer, HttpResponse<String>> errors = Map.of(
                 400, get("/book/info"),
+                401, post("/review/write", "application/json", "{}"),
+                404, get("/nope"),
                 415, post("/user/login", "text/plain", "x"),
                 502, post("/user/send-email", "application/json", "{\"email\": \"docs@example.com\"}"));
         for (Map.Entry<Integer, HttpResponse<String>> error : errors.entrySet()) {
             JsonObject body = json(error.getValue());
             assertThat(error.getValue().statusCode()).isEqualTo(error.getKey());
             assertThat(new TreeSet<>(body.keySet())).isEqualTo(fields);
+            assertThat(text(body, "code")).isEqualTo(ErrorCode.of(error.getKey()).name());
             assertThat(body.get("status").getAsInt()).isEqualTo(error.getKey());
         }
     }
 
     @Test
-    void 없는_인증과_고정된_서버_주소를_표시하지_않는다() {
-        assertThat(docs.getAsJsonObject("components").has("securitySchemes")).isFalse();
+    void 인증은_필요한_API에만_표시하고_서버_주소는_고정하지_않는다() {
+        Map<String, String> security = new TreeMap<>();
+        forEachOperation((name, operation) -> {
+            if (operation.has("security")) {
+                security.put(name, operation.get("security").toString());
+            }
+        });
+        assertThat(security).isEqualTo(Map.of(
+                "post /review/write", "[{\"bearerAuth\":[]}]",
+                "get /review/list", "[{\"bearerAuth\":[]},{}]",
+                "get /review/place", "[{\"bearerAuth\":[]},{}]"));
         assertThat(docs.getAsJsonArray("security")).isEmpty();
         assertThat(docs.getAsJsonArray("servers")).hasSize(1);
         assertThat(text(docs.getAsJsonArray("servers").get(0).getAsJsonObject(), "url")).isEqualTo("/");

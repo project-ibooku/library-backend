@@ -42,13 +42,13 @@ flowchart LR
 | GET | `/book/search` | 도서 검색 | `keyword` |
 | GET | `/book/info` | ISBN으로 도서 조회. 없으면 본문이 빈 200 | `isbn` |
 | GET | `/library/list` | 주변 도서관과 대출 가능 여부 | `isbn`, `lat`, `lon` |
-| GET | `/review/list` | 도서별 리뷰 | `isbn`, `email`, `isSpoilerNone`, `sortType`(`new`, `asc`, `desc`) |
-| GET | `/review/place` | 주변 리뷰 | `email`, `lat`, `lon` |
-| POST | `/review/write` | 리뷰 작성 | `email`, `isbn`, `content`, `point`(0~5), `spoiler`, `lat`, `lon` |
+| GET | `/review/list` | 도서별 리뷰 | `isbn`, `isSpoilerNone`, `sortType`(`new`, `asc`, `desc`) |
+| GET | `/review/place` | 주변 리뷰 | `lat`, `lon` |
+| POST | `/review/write` | 리뷰 작성. 로그인 필요 | `isbn`, `content`, `point`(0~5), `spoiler`, `lat`, `lon` |
 | POST | `/user/send-email` | 인증 코드 발송 | `email` |
 | POST | `/user/validate-email` | 인증 코드 확인. 코드는 5분 동안 유효 | `email`, `code` |
 | POST | `/user/join` | 가입. 코드 확인 후 30분 안에 요청 | `email`, `password`, `gender`(`M`, `F`), `birth`(`yyyyMMdd`), `nickname` |
-| POST | `/user/login` | 로그인. 실패하면 `result`가 `false` | `email`, `password` |
+| POST | `/user/login` | 로그인. 성공하면 24시간 동안 쓰는 `accessToken`을 발급하고, 실패하면 `result`가 `false` | `email`, `password` |
 | GET | `/user/email-check` | 가입된 이메일이면 `true` | `email` |
 | GET | `/user/nickname-check` | 사용 중인 닉네임이면 `true` | `nickname` |
 | GET | `/external/keywords` | 연관 검색어(국립중앙도서관 제목 검색) | `keyword`(100자 이하) |
@@ -60,11 +60,15 @@ flowchart LR
 | 상태 코드 | 뜻 |
 |---|---|
 | 400 | 요청 값이 없거나 형식이 잘못됨 |
+| 401 | 로그인이 필요한 API에 토큰이 없거나 만료됐거나 잘못됨 |
+| 403 | 리뷰 본문의 `email`이 로그인한 사용자와 다름 |
 | 415 | 요청 본문의 `Content-Type`이 `application/json`이 아님 |
 | 429 | 시도 횟수 초과. 10분 동안 인증 메일 5번, 코드 확인 5번(새 코드를 받으면 초기화), 로그인 실패 10번까지 허용. `/external`은 1분 동안 IP마다 연관 검색어 60번, 인기 도서 30번, 도보 경로 10번까지 허용하고, 서버 전체 한도(600번, 60번, 100번)도 따로 있음 |
 | 502 | 외부 API나 메일 서버 호출 실패, 시간 초과, 인증키 미설정 |
 
-> 아직 토큰 인증이 없습니다. 리뷰 API는 요청에 담긴 `email`을 그대로 믿으므로 본인 확인이 되지 않습니다.
+오류 본문에는 `timestamp`, `status`, `error`, `path`와 함께 종류를 구분하는 `code`, 안내 문구인 `message`가 들어갑니다.
+
+리뷰를 쓰려면 로그인 응답의 `accessToken`을 `Authorization: Bearer <토큰>` 헤더로 보냅니다. 작성자는 토큰으로 정합니다. 리뷰를 조회할 때는 토큰이 선택이고, 보내면 내가 쓴 리뷰의 `writer`가 `true`입니다.
 
 > IP는 서버에 직접 접속한 주소로 셉니다. `X-Forwarded-For` 같은 헤더는 위조할 수 있어 무시합니다. 서버 앞에 리버스 프록시를 두면 모든 사용자가 한 IP로 보이므로 프록시에서 한도를 걸어야 합니다.
 
@@ -127,6 +131,7 @@ docker compose up -d db
 | `KEY_LIBRARY_BIGDATA` | 도서관 정보나루 Open API 인증키 | |
 | `KEY_TMAP` | SK open API의 TMAP 앱 키. 없으면 도보 경로만 502로 응답 | |
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | 인증 메일을 보낼 계정과 앱 비밀번호 | |
+| `JWT_SECRET` | 로그인 토큰을 서명하는 32바이트 이상의 비밀 값. 없으면 임의의 키를 만들어 재시작할 때마다 다시 로그인해야 하고, 짧으면 구동하지 않음 | |
 | `SSL_KEYSTORE_PASSWORD` | HTTPS 키 저장소 비밀번호 | |
 | `MARIADB_URL` | DB 접속 주소(JDBC) | 직접 실행: `jdbc:mariadb://localhost:3306/ibooku`<br>운영 이미지: `Dockerfile`에 적힌 주소 |
 | `SSL_ENABLED` | HTTPS 사용 여부 | `true` (compose는 `false`) |
@@ -147,6 +152,7 @@ docker compose up -d db
 - **도서관 정보나루 (`KEY_LIBRARY_BIGDATA`)**: [도서관 정보나루](https://www.data4library.kr)에 가입한 뒤 마이페이지의 인증키 메뉴에서 이용 목적을 적어 신청합니다. 승인된 뒤에 쓸 수 있고 하루 호출 횟수에 제한이 있습니다.
 - **TMAP (`KEY_TMAP`)**: [SK open API](https://openapi.sk.com)에 가입해 앱을 만들고 TMAP 상품을 신청하면 앱 키가 발급됩니다. 상품마다 호출 한도가 있으니 신청할 때 확인합니다.
 - **메일 (`MAIL_USERNAME`, `MAIL_PASSWORD`)**: Gmail 계정에 2단계 인증을 켠 뒤 [앱 비밀번호](https://myaccount.google.com/apppasswords)를 만들어 `MAIL_PASSWORD`에 적습니다. 계정 비밀번호를 적지 않습니다. ([Google 도움말](https://support.google.com/accounts/answer/185833?hl=ko))
+- **로그인 토큰 (`JWT_SECRET`)**: `openssl rand -base64 48`로 직접 만듭니다. 값을 바꾸면 이미 발급한 토큰은 모두 쓸 수 없게 됩니다.
 - **HTTPS (`SSL_KEYSTORE_PASSWORD`)**: 키 저장소를 만들 때 정한 비밀번호입니다. 인증서를 새로 받으면 `openssl pkcs12 -export -in fullchain.pem -inkey privkey.pem -out keystore.p12`로 만들고, 그 파일의 위치를 `SSL_KEYSTORE`에 `file:/경로/keystore.p12` 형식으로 적습니다.
 
 ## 배포

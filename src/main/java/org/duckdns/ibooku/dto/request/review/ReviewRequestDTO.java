@@ -3,15 +3,14 @@ package org.duckdns.ibooku.dto.request.review;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.jspecify.annotations.Nullable;
 
 @Schema(description = "리뷰 작성 요청")
 public record ReviewRequestDTO(
-        @Schema(description = "작성자의 가입 이메일", example = "demo1@example.com")
-        @NotBlank @Size(min = 1, max = 200) String email,
+        @Schema(description = "작성자 이메일. 보내지 않아도 되며, 보내면 로그인한 사용자의 이메일과 같아야 한다.", example = "demo1@example.com")
+        @Nullable @Size(max = 200) String email,
 
         @Schema(description = "도서 ISBN", example = "9788936434267")
         @NotNull @Size(max = 50) String isbn,

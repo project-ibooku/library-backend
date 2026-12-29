@@ -43,7 +43,7 @@ public record ReviewResponseDTO(
         @Schema(description = "평점(0~5)", example = "4.5", requiredMode = Schema.RequiredMode.REQUIRED)
         double point,
 
-        @Schema(description = "요청에 담긴 email이 작성자의 이메일과 같으면 true", example = "false", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "로그인한 사용자가 쓴 리뷰면 true. 유효한 토큰이 없으면 false", example = "false", requiredMode = Schema.RequiredMode.REQUIRED)
         boolean writer,
 
         @Schema(description = "작성 시각(한국 시간, ISO 8601)", example = "2024-08-25T10:00:00+09:00", requiredMode = Schema.RequiredMode.REQUIRED)
