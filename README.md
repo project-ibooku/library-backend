@@ -16,7 +16,7 @@ flowchart LR
 
 | 경로 | 내용 |
 |---|---|
-| `src/main/java/org/duckdns/ibooku/controller` | API 엔드포인트 |
+| `src/main/java/org/duckdns/ibooku/controller` | API 엔드포인트. 주소, 요청 값, Swagger 문서는 `api` 패키지의 인터페이스에 정의 |
 | `src/main/java/org/duckdns/ibooku/service` | 도서, 도서관, 리뷰, 사용자 기능 |
 | `src/main/java/org/duckdns/ibooku/client` | 외부 도서 API 호출 |
 | `src/main/java/org/duckdns/ibooku/repository`, `entity` | DB 조회와 테이블 매핑 |
@@ -33,7 +33,7 @@ flowchart LR
 
 ## API 목록
 
-서버를 띄운 뒤 `/swagger-ui/index.html`에서 요청과 응답 형식을 확인할 수 있습니다.
+서버를 띄운 뒤 `/swagger-ui/index.html`에서 요청과 응답 형식, 오류, 예시를 확인하고 직접 호출해 볼 수 있습니다. OpenAPI 문서는 `/v3/api-docs`에 있습니다. 둘 다 누구나 볼 수 있으며, 공개하지 않으려면 환경변수 `SWAGGER_ENABLED=false`로 끕니다.
 
 ![로컬에서 실행한 Swagger 화면](docs/images/swagger.png)
 
@@ -60,6 +60,7 @@ flowchart LR
 | 상태 코드 | 뜻 |
 |---|---|
 | 400 | 요청 값이 없거나 형식이 잘못됨 |
+| 415 | 요청 본문의 `Content-Type`이 `application/json`이 아님 |
 | 429 | 시도 횟수 초과. 10분 동안 인증 메일 5번, 코드 확인 5번(새 코드를 받으면 초기화), 로그인 실패 10번까지 허용. `/external`은 1분 동안 IP마다 연관 검색어 60번, 인기 도서 30번, 도보 경로 10번까지 허용하고, 서버 전체 한도(600번, 60번, 100번)도 따로 있음 |
 | 502 | 외부 API나 메일 서버 호출 실패, 시간 초과, 인증키 미설정 |
 
@@ -133,6 +134,7 @@ docker compose up -d db
 | `MAIL_HOST`, `MAIL_PORT` | 메일 서버. STARTTLS를 지원해야 함 | `smtp.gmail.com`, `587` |
 | `NL_BASE_URL`, `LIBRARY_BIGDATA_BASE_URL`, `TMAP_BASE_URL` | 외부 API 주소. 모의 서버로 바꿀 때 사용 | 실제 API 주소 |
 | `CORS_ALLOWED_ORIGINS` | 웹에서 호출할 때 허용할 출처(쉼표로 구분) | 없음 |
+| `SWAGGER_ENABLED` | Swagger UI와 OpenAPI 문서 공개 여부. `false`면 두 주소 모두 404 | `true` |
 | `API_PORT`, `DB_PORT` | compose가 내 컴퓨터에 여는 포트 | `8080`, `3306` |
 
 값을 적지 않는 선택 항목은 `이름=`으로 비워 두지 말고 줄을 지우거나 주석으로 둡니다. 빈 값이 기본값을 덮어씁니다.
