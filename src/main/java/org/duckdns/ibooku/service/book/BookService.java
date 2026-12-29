@@ -4,14 +4,11 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.duckdns.ibooku.client.LibraryBigdataClient;
+import org.duckdns.ibooku.client.NationalLibraryClient;
 import org.duckdns.ibooku.dto.response.book.BookResponseDTO;
 import org.duckdns.ibooku.repository.ReviewRepository;
-import org.duckdns.ibooku.util.JSONUtils;
 import org.duckdns.ibooku.util.StringUtils;
-import org.duckdns.ibooku.util.URLUtils;
-import org.duckdns.ibooku.util.network.Get;
-import org.duckdns.ibooku.util.network.Header;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,40 +20,17 @@ import java.util.List;
 @Transactional
 @RequiredArgsConstructor
 public class BookService {
-    @Value("${api-key.library-bigdata}")
-    private String KEY_LIBRARY_BIGDATA;
-
-    @Value("${api-key.nl}")
-    private String KEY_NL;
-
-    @Value("${api-url.library-bigdata}")
-    private String URL_LIBRARY_BIGDATA;
-
-    @Value("${api-url.nl}")
-    private String URL_NL;
-
+    private final NationalLibraryClient nationalLibraryClient;
+    private final LibraryBigdataClient libraryBigdataClient;
     private final ReviewRepository reviewRepository;
 
     public List<BookResponseDTO> search(String keyword) {
         List<BookResponseDTO> books = new ArrayList<>();
 
-        String url = String.format(URL_NL + "/NL/search/openApi/search.do?key=%s&systemType=%s&pageNum=1&pageSize=30&apiType=json&kwd=%s", KEY_NL, "오프라인자료", URLUtils.urlEncode(keyword));
-
-        Header header = new Header();
 
         try {
-            Get get = new Get(url)
-                    .setHeader(header)
-                    .execute();
 
-            int responseCode = get.getResponseCode();
-            if (responseCode != org.apache.http.HttpStatus.SC_OK) {
-                log.debug("responseCode: {}", responseCode);
-                throw new RuntimeException("통신 오류: " + get.getUrl());
-            }
-
-            JsonObject jsonObject = JSONUtils.parse(get.getResult());
-            JsonArray result = jsonObject.getAsJsonArray("result");
+            JsonArray result = nationalLibraryClient.searchByKeyword(keyword);
 
             for (Object o: result) {
                 JsonObject book = (JsonObject) o;
@@ -73,20 +47,7 @@ public class BookService {
                 Double point = reviewRepository.findAveragePointByIsbn(isbn);
 
                 if (StringUtils.isNotNullOrEmpty(isbn)) {
-                    url = String.format(URL_LIBRARY_BIGDATA + "/api/srchDtlList?authKey=%s&isbn13=%s&format=json", KEY_LIBRARY_BIGDATA, isbn);
-
-                    get = new Get(url)
-                            .setHeader(header)
-                            .execute();
-
-                    responseCode = get.getResponseCode();
-                    if (responseCode != org.apache.http.HttpStatus.SC_OK) {
-                        log.debug("responseCode: {}", responseCode);
-                        throw new RuntimeException("통신 오류: " + get.getUrl());
-                    }
-
-                    JsonObject jobj = JSONUtils.parse(get.getResult());
-                    JsonObject response = jobj.getAsJsonObject("response");
+                    JsonObject response = libraryBigdataClient.bookDetail(isbn);
                     JsonArray details = response.getAsJsonArray("detail");
 
                     if (details != null) {
@@ -123,23 +84,10 @@ public class BookService {
     }
 
     public BookResponseDTO info(String searchIsbn) {
-        String url = String.format(URL_NL + "/NL/search/openApi/search.do?key=%s&systemType=%s&pageNum=1&pageSize=30&apiType=json&detailSearch=true&isbnOp=isbn&isbnCode=%s", KEY_NL, "오프라인자료", searchIsbn);
-
-        Header header = new Header();
 
         try {
-            Get get = new Get(url)
-                    .setHeader(header)
-                    .execute();
 
-            int responseCode = get.getResponseCode();
-            if (responseCode != org.apache.http.HttpStatus.SC_OK) {
-                log.debug("responseCode: {}", responseCode);
-                throw new RuntimeException("통신 오류: " + get.getUrl());
-            }
-
-            JsonObject jsonObject = JSONUtils.parse(get.getResult());
-            JsonArray result = jsonObject.getAsJsonArray("result");
+            JsonArray result = nationalLibraryClient.searchByIsbn(searchIsbn);
 
             for (Object o: result) {
                 JsonObject book = (JsonObject) o;
@@ -156,20 +104,7 @@ public class BookService {
                 Double point = reviewRepository.findAveragePointByIsbn(isbn);
 
                 if (StringUtils.isNotNullOrEmpty(isbn)) {
-                    url = String.format(URL_LIBRARY_BIGDATA + "/api/srchDtlList?authKey=%s&isbn13=%s&format=json", KEY_LIBRARY_BIGDATA, isbn);
-
-                    get = new Get(url)
-                            .setHeader(header)
-                            .execute();
-
-                    responseCode = get.getResponseCode();
-                    if (responseCode != org.apache.http.HttpStatus.SC_OK) {
-                        log.debug("responseCode: {}", responseCode);
-                        throw new RuntimeException("통신 오류: " + get.getUrl());
-                    }
-
-                    JsonObject jobj = JSONUtils.parse(get.getResult());
-                    JsonObject response = jobj.getAsJsonObject("response");
+                    JsonObject response = libraryBigdataClient.bookDetail(isbn);
                     JsonArray details = response.getAsJsonArray("detail");
 
                     for (Object obj: details) {

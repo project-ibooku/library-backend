@@ -1,5 +1,5 @@
 # 1. 소스를 빌드한다. 결과물은 플랫폼과 무관한 jar이므로 빌드 머신의 플랫폼에서만 실행한다.
-FROM --platform=$BUILDPLATFORM eclipse-temurin:17-jdk-noble AS build
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk-noble AS build
 WORKDIR /workspace
 
 # 소스만 바뀌었을 때 Gradle과 의존성을 다시 받지 않도록 먼저 복사한다.
@@ -11,7 +11,7 @@ COPY src src
 RUN sh ./gradlew --no-daemon bootJar && cp build/libs/*.jar /app.jar
 
 # 2. 실행 이미지를 만든다. 다른 플랫폼용 이미지도 에뮬레이션 없이 만들 수 있도록 RUN을 쓰지 않는다.
-FROM eclipse-temurin:17-jre-noble
+FROM eclipse-temurin:25-jre-noble
 COPY --from=build /app.jar /app.jar
 
 # 운영 DB 주소의 기본값. --env-file이나 compose의 MARIADB_URL이 우선한다.
