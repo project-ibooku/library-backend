@@ -1,0 +1,372 @@
+package org.duckdns.ibooku;
+
+import com.sun.net.httpserver.HttpServer;
+import jakarta.mail.internet.MimeMessage;
+import org.duckdns.ibooku.entity.library.Library;
+import org.duckdns.ibooku.entity.review.Review;
+import org.duckdns.ibooku.entity.user.User;
+import org.duckdns.ibooku.repository.EmailRepository;
+import org.duckdns.ibooku.repository.LibraryRepository;
+import org.duckdns.ibooku.repository.ReviewRepository;
+import org.duckdns.ibooku.repository.UserRepository;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.mail.MailSendException;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasSize;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** 앱이 쓰는 API를 메모리 DB와 모의 외부 API로 확인한다. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@ExtendWith(OutputCaptureExtension.class)
+class ApiTests {
+    private static final String ISBN = "9788936434267";
+    private static final String BOOK = """
+            {"titleInfo": "책", "isbn": "9788936434267 9788936434268", "imageUrl": "kolis_on/a.jpg",
+             "kdcName1s": "문학", "authorInfo": "저자", "pubInfo": null}""";
+    private static final AtomicInteger SEQUENCE = new AtomicInteger();
+
+    /** 경로별 모의 응답. 등록하지 않은 경로는 500으로 응답한다. */
+    private static final Map<String, String> RESPONSES = new ConcurrentHashMap<>();
+    private static final Map<String, String> QUERIES = new ConcurrentHashMap<>();
+    private static HttpServer externalApi;
+
+    @Autowired
+    private MockMvc mockMvc;
+    @Autowired
+    private UserRepository userRepository;
+    @Autowired
+    private ReviewRepository reviewRepository;
+    @Autowired
+    private LibraryRepository libraryRepository;
+    @Autowired
+    private EmailRepository emailRepository;
+    @MockitoBean
+    private JavaMailSender javaMailSender;
+
+    private String email;
+
+    @BeforeAll
+    static void startExternalApi() throws Exception {
+        if (externalApi != null) {
+            return;
+        }
+        externalApi = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        externalApi.createContext("/", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            QUERIES.put(path, exchange.getRequestURI().getRawQuery());
+            String body = RESPONSES.get(path);
+            byte[] bytes = (body == null ? "error" : body).getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(body == null ? 500 : 200, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+        });
+        externalApi.start();
+    }
+
+    @AfterAll
+    static void stopExternalApi() {
+        externalApi.stop(0);
+    }
+
+    @DynamicPropertySource
+    static void externalApiUrl(DynamicPropertyRegistry registry) throws Exception {
+        startExternalApi();
+        String url = "http://localhost:" + externalApi.getAddress().getPort();
+        registry.add("api-url.nl", () -> url);
+        registry.add("api-url.library-bigdata", () -> url);
+    }
+
+    @BeforeEach
+    void setUp() {
+        reviewRepository.deleteAll();
+        libraryRepository.deleteAll();
+        userRepository.deleteAll();
+        RESPONSES.clear();
+        RESPONSES.put("/NL/search/openApi/search.do", "{\"result\": [" + BOOK + "]}");
+        RESPONSES.put("/api/srchDtlList", "{\"response\": {\"detail\": [{\"book\": {\"bookImageURL\": \"https://image\", \"description\": \"설명\"}}]}}");
+        email = "tester" + SEQUENCE.incrementAndGet() + "@example.com";
+        given(javaMailSender.createMimeMessage()).willAnswer(invocation -> new JavaMailSenderImpl().createMimeMessage());
+    }
+
+    // 회원가입과 로그인
+
+    @Test
+    void 이메일을_인증해야_가입할_수_있다() throws Exception {
+        join(email, "테스터").andExpect(content().string("false"));
+
+        String code = sendCode();
+        validate("wrong1").andExpect(content().string("false"));
+        join(email, "테스터").andExpect(content().string("false"));
+
+        validate(code).andExpect(content().string("true"));
+        validate(code).andExpect(content().string("true"));
+        join(email, "테스터").andExpect(content().string("true"));
+
+        User user = userRepository.findFirstByEmailOrderByIdAsc(email);
+        assertThat(user.getPassword()).startsWith("$2").doesNotContain("Demo1234!");
+
+        login("Demo1234!").andExpect(jsonPath("$.result").value(true))
+                .andExpect(jsonPath("$.email").value(email))
+                .andExpect(jsonPath("$.nickname").value("테스터"));
+        login("wrong").andExpect(status().isOk()).andExpect(jsonPath("$.result").value(false));
+    }
+
+    @Test
+    void 인증_기록은_한_번만_쓰고_이미_있는_이메일과_닉네임은_거절한다() throws Exception {
+        validate(sendCode());
+        join(email, "하나").andExpect(content().string("true"));
+        join(email, "둘").andExpect(content().string("false"));
+
+        userRepository.deleteAll();
+        join(email, "하나").andExpect(content().string("false"));
+
+        saveUser("other@example.com", "하나");
+        validate(sendCode());
+        join(email, "하나").andExpect(content().string("false"));
+    }
+
+    @Test
+    void 인증_코드를_여러_번_틀리면_맞는_코드도_거절한다() throws Exception {
+        String code = sendCode();
+        for (int i = 0; i < 5; i++) {
+            validate("wrong1").andExpect(content().string("false"));
+        }
+        validate(code).andExpect(status().isTooManyRequests());
+
+        validate(sendCode()).andExpect(content().string("true"));
+    }
+
+    @Test
+    void 인증_메일과_로그인_시도_횟수를_제한한다() throws Exception {
+        for (int i = 0; i < 5; i++) {
+            sendCode();
+        }
+        postJson("/user/send-email", "{\"email\": \"" + email + "\"}").andExpect(status().isTooManyRequests());
+
+        for (int i = 0; i < 10; i++) {
+            login("wrong").andExpect(status().isOk());
+        }
+        login("wrong").andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void 메일_발송에_실패하면_502이고_이메일과_코드를_로그에_남기지_않는다(CapturedOutput output) throws Exception {
+        long before = emailRepository.count();
+        willThrow(new MailSendException("failed: " + email)).given(javaMailSender).send(any(MimeMessage.class));
+
+        postJson("/user/send-email", "{\"email\": \"" + email + "\"}").andExpect(status().isBadGateway());
+
+        assertThat(emailRepository.count()).isEqualTo(before);
+        assertThat(output.getAll()).doesNotContain(email);
+    }
+
+    @Test
+    void 잘못된_입력은_400이다() throws Exception {
+        for (String body : new String[]{"{}", "{\"email\": \"abc\"}", "{\"email\":"}) {
+            postJson("/user/send-email", body).andExpect(status().isBadRequest());
+        }
+        postJson("/user/login", "{}").andExpect(status().isBadRequest());
+        postJson("/user/join", "{\"email\": \"a@example.com\", \"password\": \"Demo1234!\", \"gender\": \"MALE\", \"birth\": \"19990101\", \"nickname\": \"a\"}")
+                .andExpect(status().isBadRequest());
+        postJson("/user/join", "{\"email\": \"a@example.com\", \"password\": \"" + "가".repeat(30) + "\", \"gender\": \"M\", \"birth\": \"19990101\", \"nickname\": \"a\"}")
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/library/list").param("isbn", ISBN).param("lat", "NaN").param("lon", "0")).andExpect(status().isBadRequest());
+        mockMvc.perform(get("/review/place").param("email", "").param("lat", "91").param("lon", "0")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 검증에_실패한_비밀번호를_로그에_남기지_않는다(CapturedOutput output) throws Exception {
+        postJson("/user/join", "{\"email\": \"a@example.com\", \"password\": \"s3cret!\", \"gender\": \"M\", \"birth\": \"19990101\", \"nickname\": \"a\"}")
+                .andExpect(status().isBadRequest());
+        assertThat(output.getAll()).doesNotContain("s3cret!");
+    }
+
+    // 리뷰
+
+    @Test
+    void 리뷰를_쓰고_정렬과_스포일러_조건으로_조회한다() throws Exception {
+        saveUser(email, "작성자");
+        write(email, 4.5, false).andExpect(content().string("true"));
+        write(email, 2, true).andExpect(content().string("true"));
+        write(email, 5.1, false).andExpect(status().isBadRequest());
+        write("nobody@example.com", 3, false).andExpect(status().isBadRequest());
+
+        list("asc", false).andExpect(jsonPath("$", hasSize(2))).andExpect(jsonPath("$[0].point").value(2.0));
+        list("desc", false).andExpect(jsonPath("$[0].point").value(4.5));
+        list("new", false).andExpect(jsonPath("$[0].spoiler").value(true));
+        list("new", true).andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].writer").value(true))
+                .andExpect(jsonPath("$[0].email").value("te***@example.com"))
+                .andExpect(jsonPath("$[0].nickname").value("작성자"));
+    }
+
+    @Test
+    void 도서_조회에_실패해도_주변_리뷰를_보여준다() throws Exception {
+        User user = saveUser(email, "작성자");
+        reviewRepository.save(Review.builder().user(user).isbn(ISBN).content("").lat(37.5).lon(127.0).point(3).build());
+
+        place().andExpect(jsonPath("$[0].bookName").value("책")).andExpect(jsonPath("$[0].bookAuthor").value("저자"));
+
+        RESPONSES.put("/NL/search/openApi/search.do", "{\"result\": []}");
+        place().andExpect(jsonPath("$[0].bookName").value(""));
+
+        RESPONSES.clear();
+        place().andExpect(status().isOk()).andExpect(jsonPath("$[0].bookName").value("")).andExpect(jsonPath("$[0].id").isNumber());
+    }
+
+    // 도서와 도서관
+
+    @Test
+    void 도서를_검색하고_검색어를_인코딩한다() throws Exception {
+        mockMvc.perform(get("/book/search").param("keyword", "a&key=b"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].name").value("책"))
+                .andExpect(jsonPath("$[0].isbn").value(ISBN))
+                .andExpect(jsonPath("$[0].image").value("https://image"))
+                .andExpect(jsonPath("$[0].content").value("설명"))
+                .andExpect(jsonPath("$[0].publisher").value(""));
+        assertThat(QUERIES.get("/NL/search/openApi/search.do")).endsWith("&kwd=a%26key%3Db");
+    }
+
+    @Test
+    void 상세_조회가_실패하면_기본_정보로_응답한다() throws Exception {
+        RESPONSES.remove("/api/srchDtlList");
+
+        mockMvc.perform(get("/book/info").param("isbn", ISBN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.image").value("http://cover.nl.go.kr/kolis_on/a.jpg"))
+                .andExpect(jsonPath("$.content").value(""));
+        mockMvc.perform(get("/book/search").param("keyword", "책")).andExpect(jsonPath("$", hasSize(1)));
+    }
+
+    @Test
+    void 없는_도서는_빈_본문이고_외부_API_장애는_502이며_인증키를_남기지_않는다(CapturedOutput output) throws Exception {
+        RESPONSES.put("/NL/search/openApi/search.do", "{\"result\": []}");
+        mockMvc.perform(get("/book/info").param("isbn", ISBN)).andExpect(status().isOk()).andExpect(content().string(""));
+
+        for (String body : new String[]{"<html>", "{}", "[]", ""}) {
+            RESPONSES.put("/NL/search/openApi/search.do", body);
+            mockMvc.perform(get("/book/search").param("keyword", "책")).andExpect(status().isBadGateway());
+        }
+        RESPONSES.clear();
+        mockMvc.perform(get("/book/search").param("keyword", "책")).andExpect(status().isBadGateway());
+        assertThat(output.getAll()).contains("외부 API 호출 실패").doesNotContain("test-key");
+    }
+
+    @Test
+    void 주변_도서관과_대출_가능_여부를_조회한다() throws Exception {
+        libraryRepository.save(library("가까운 도서관", 37.5));
+        libraryRepository.save(library("먼 도서관", 35.0));
+        RESPONSES.put("/api/bookExist", "{\"response\": {\"result\": {\"hasBook\": \"Y\", \"loanAvailable\": \"Y\"}}}");
+
+        libraries().andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].name").value("가까운 도서관"))
+                .andExpect(jsonPath("$[0].bookExist").value(true))
+                .andExpect(jsonPath("$[0].distance").value(0.0));
+
+        RESPONSES.put("/api/bookExist", "{\"response\": {\"error\": \"unknown\"}}");
+        libraries().andExpect(jsonPath("$[0].bookExist").value(false));
+
+        RESPONSES.clear();
+        libraries().andExpect(status().isBadGateway());
+    }
+
+    @Test
+    void 다른_출처의_웹_요청은_허용하지_않는다() throws Exception {
+        mockMvc.perform(get("/user/email-check").param("email", email).header("Origin", "https://evil.example"))
+                .andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
+    }
+
+    private String sendCode() throws Exception {
+        postJson("/user/send-email", "{\"email\": \"" + email + "\"}").andExpect(content().string("true"));
+
+        ArgumentCaptor<MimeMessage> message = ArgumentCaptor.forClass(MimeMessage.class);
+        then(javaMailSender).should(atLeastOnce()).send(message.capture());
+        Matcher matcher = Pattern.compile("\\[([a-z0-9]{6})]").matcher((String) message.getValue().getContent());
+        assertThat(matcher.find()).isTrue();
+        return matcher.group(1);
+    }
+
+    private ResultActions validate(String code) throws Exception {
+        return postJson("/user/validate-email", "{\"email\": \"" + email + "\", \"code\": \"" + code + "\"}");
+    }
+
+    private ResultActions join(String email, String nickname) throws Exception {
+        return postJson("/user/join", "{\"email\": \"" + email + "\", \"password\": \"Demo1234!\", \"gender\": \"M\", \"birth\": \"19990101\", \"nickname\": \"" + nickname + "\"}");
+    }
+
+    private ResultActions login(String password) throws Exception {
+        return postJson("/user/login", "{\"email\": \"" + email + "\", \"password\": \"" + password + "\"}");
+    }
+
+    private ResultActions write(String email, double point, boolean spoiler) throws Exception {
+        return postJson("/review/write", "{\"email\": \"" + email + "\", \"isbn\": \"" + ISBN + "\", \"content\": \"\", \"point\": " + point + ", \"lat\": null, \"lon\": null, \"spoiler\": " + spoiler + "}");
+    }
+
+    private ResultActions list(String sortType, boolean isSpoilerNone) throws Exception {
+        return mockMvc.perform(get("/review/list").param("isbn", ISBN).param("email", email)
+                .param("isSpoilerNone", String.valueOf(isSpoilerNone)).param("sortType", sortType)).andExpect(status().isOk());
+    }
+
+    private ResultActions place() throws Exception {
+        return mockMvc.perform(get("/review/place").param("email", email).param("lat", "37.5").param("lon", "127.0"));
+    }
+
+    private ResultActions libraries() throws Exception {
+        return mockMvc.perform(get("/library/list").param("isbn", ISBN).param("lat", "37.5").param("lon", "127.0"));
+    }
+
+    private ResultActions postJson(String path, String body) throws Exception {
+        return mockMvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private User saveUser(String email, String nickname) {
+        return userRepository.save(User.builder().email(email).password("x").gender("M").birth("19990101").nickname(nickname).build());
+    }
+
+    private Library library(String name, double lat) {
+        return Library.builder().name(name).libCode("1").address("").content("").telephone("").website("").lat(lat).lon(127.0).build();
+    }
+}
