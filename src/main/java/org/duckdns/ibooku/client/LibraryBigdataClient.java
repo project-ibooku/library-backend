@@ -38,11 +38,14 @@ public class LibraryBigdataClient {
         variables[0] = KEY_LIBRARY_BIGDATA;
         System.arraycopy(values, 0, variables, 1, values.length);
 
-        return externalApiClient.get(UriComponentsBuilder
+        JsonObject body = externalApiClient.get(UriComponentsBuilder
                         .fromUriString(URL_LIBRARY_BIGDATA + path)
                         .encode()
                         .buildAndExpand(variables)
-                        .toUri())
-                .getAsJsonObject("response");
+                        .toUri());
+        if (body.get("response") instanceof JsonObject response) {
+            return response;
+        }
+        throw new ExternalApiException("도서관 정보나루 API 응답에 response가 없습니다.");
     }
 }
