@@ -1,5 +1,6 @@
 package org.duckdns.ibooku.controller;
 
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.duckdns.ibooku.dto.response.book.BookResponseDTO;
 import org.duckdns.ibooku.service.book.BookService;
@@ -17,12 +18,12 @@ public class BookController {
     private final BookService bookService;
 
     @GetMapping("/search")
-    public List<BookResponseDTO> search(@RequestParam String keyword) {
+    public List<BookResponseDTO> search(@RequestParam @Size(max = 200) String keyword) {
         return bookService.search(keyword);
     }
 
     @GetMapping("/info")
-    public BookResponseDTO info(@RequestParam String isbn) {
+    public BookResponseDTO info(@RequestParam @Size(max = 50) String isbn) {
         return bookService.info(isbn);
     }
 }

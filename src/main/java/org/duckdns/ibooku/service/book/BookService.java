@@ -1,23 +1,23 @@
 package org.duckdns.ibooku.service.book;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.duckdns.ibooku.client.ExternalApiException;
 import org.duckdns.ibooku.client.LibraryBigdataClient;
 import org.duckdns.ibooku.client.NationalLibraryClient;
 import org.duckdns.ibooku.dto.response.book.BookResponseDTO;
 import org.duckdns.ibooku.repository.ReviewRepository;
-import org.duckdns.ibooku.util.StringUtils;
+import org.duckdns.ibooku.util.JSONUtils;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
 
 @Slf4j
 @Service
-@Transactional
 @RequiredArgsConstructor
 public class BookService {
     private final NationalLibraryClient nationalLibraryClient;
@@ -26,115 +26,73 @@ public class BookService {
 
     public List<BookResponseDTO> search(String keyword) {
         List<BookResponseDTO> books = new ArrayList<>();
+        boolean detailAvailable = true;
 
+        for (JsonElement element : nationalLibraryClient.searchByKeyword(keyword)) {
+            JsonObject book = element.getAsJsonObject();
+            JsonObject detail = null;
 
-        try {
-
-            JsonArray result = nationalLibraryClient.searchByKeyword(keyword);
-
-            for (Object o: result) {
-                JsonObject book = (JsonObject) o;
-
-                String name = book.get("titleInfo").getAsString();
-
-                String[] isbnArray = book.get("isbn").getAsString().split(" ");
-                String isbn = isbnArray.length == 0 ? "" : isbnArray[0];
-                String image = book.get("imageUrl").getAsString();
-                String subject = book.get("kdcName1s").getAsString();
-                String author = book.get("authorInfo").getAsString();
-                String publisher = book.get("pubInfo").getAsString();
-                String content = "";
-                Double point = reviewRepository.findAveragePointByIsbn(isbn);
-
-                if (StringUtils.isNotNullOrEmpty(isbn)) {
-                    JsonObject response = libraryBigdataClient.bookDetail(isbn);
-                    JsonArray details = response.getAsJsonArray("detail");
-
-                    if (details != null) {
-                        for (Object obj: details) {
-                            JsonObject detail = (JsonObject) obj;
-                            JsonObject bookDetail = detail.getAsJsonObject("book");
-
-                            image = bookDetail.get("bookImageURL").getAsString();
-                            content = bookDetail.get("description").getAsString();
-
-                            break;
-                        }
-                    }
+            // 상세 조회가 한 번 실패하면 남은 도서마다 타임아웃을 기다리지 않도록 기본 정보만 채운다.
+            if (detailAvailable) {
+                try {
+                    detail = findDetail(isbnOf(book));
+                } catch (ExternalApiException e) {
+                    detailAvailable = false;
                 }
-
-                books.add(BookResponseDTO.builder()
-                                .name(name)
-                                .isbn(isbn)
-                                .image(image)
-                                .subject(subject)
-                                .author(author)
-                                .publisher(publisher)
-                                .content(content)
-                                .point(point)
-                        .build());
             }
-
-            return books;
-        } catch(Exception e) {
-            e.printStackTrace();
-            log.error("통신 오류가 발생했습니다.");
-            throw new RuntimeException();
+            books.add(toResponse(book, detail));
         }
+
+        return books;
     }
 
+    /** 도서를 찾지 못하면 null을 돌려준다. (본문이 빈 200 응답) */
     public BookResponseDTO info(String searchIsbn) {
-
-        try {
-
-            JsonArray result = nationalLibraryClient.searchByIsbn(searchIsbn);
-
-            for (Object o: result) {
-                JsonObject book = (JsonObject) o;
-
-                String name = book.get("titleInfo").getAsString();
-
-                String[] isbnArray = book.get("isbn").getAsString().split(" ");
-                String isbn = isbnArray.length == 0 ? "" : isbnArray[0];
-                String image = book.get("imageUrl").getAsString();
-                String subject = book.get("kdcName1s").getAsString();
-                String author = book.get("authorInfo").getAsString();
-                String publisher = book.get("pubInfo").getAsString();
-                String content = "";
-                Double point = reviewRepository.findAveragePointByIsbn(isbn);
-
-                if (StringUtils.isNotNullOrEmpty(isbn)) {
-                    JsonObject response = libraryBigdataClient.bookDetail(isbn);
-                    JsonArray details = response.getAsJsonArray("detail");
-
-                    for (Object obj: details) {
-                        JsonObject detail = (JsonObject) obj;
-                        JsonObject bookDetail = detail.getAsJsonObject("book");
-
-                        image = bookDetail.get("bookImageURL").getAsString();
-                        content = bookDetail.get("description").getAsString();
-
-                        break;
-                    }
-                }
-
-                return BookResponseDTO.builder()
-                        .name(name)
-                        .isbn(isbn)
-                        .image(image)
-                        .subject(subject)
-                        .author(author)
-                        .publisher(publisher)
-                        .content(content)
-                        .point(point)
-                        .build();
-            }
-        } catch(Exception e) {
-            e.printStackTrace();
-            log.error("통신 오류가 발생했습니다.");
-            throw new RuntimeException();
+        JsonArray result = nationalLibraryClient.searchByIsbn(searchIsbn);
+        if (result.isEmpty()) {
+            return null;
         }
 
+        JsonObject book = result.get(0).getAsJsonObject();
+        JsonObject detail = null;
+        try {
+            detail = findDetail(isbnOf(book));
+        } catch (ExternalApiException e) {
+            log.warn("도서 상세 조회에 실패해 기본 정보만 응답합니다.");
+        }
+        return toResponse(book, detail);
+    }
+
+    /** 국립중앙도서관은 ISBN 여러 개를 공백으로 구분해 준다. 첫 번째 값을 쓴다. */
+    private String isbnOf(JsonObject book) {
+        return JSONUtils.getString(book, "isbn").strip().split("\\s+")[0];
+    }
+
+    /** 도서관 정보나루의 도서 상세 정보. 없으면 null */
+    private JsonObject findDetail(String isbn) {
+        if (isbn.isEmpty()) {
+            return null;
+        }
+        if (libraryBigdataClient.bookDetail(isbn).get("detail") instanceof JsonArray details
+                && !details.isEmpty()
+                && details.get(0).getAsJsonObject().get("book") instanceof JsonObject detail) {
+            return detail;
+        }
         return null;
+    }
+
+    private BookResponseDTO toResponse(JsonObject book, JsonObject detail) {
+        String isbn = isbnOf(book);
+
+        return BookResponseDTO.builder()
+                .name(JSONUtils.getString(book, "titleInfo"))
+                .isbn(isbn)
+                .image(detail == null ? JSONUtils.getString(book, "imageUrl") : JSONUtils.getString(detail, "bookImageURL"))
+                .subject(JSONUtils.getString(book, "kdcName1s"))
+                .author(JSONUtils.getString(book, "authorInfo"))
+                .publisher(JSONUtils.getString(book, "pubInfo"))
+                .content(detail == null ? "" : JSONUtils.getString(detail, "description"))
+                .point(reviewRepository.findAveragePointByIsbn(isbn))
+                .build();
     }
 }

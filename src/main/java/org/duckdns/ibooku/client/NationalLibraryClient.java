@@ -1,6 +1,7 @@
 package org.duckdns.ibooku.client;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -29,11 +30,14 @@ public class NationalLibraryClient {
     }
 
     private JsonArray search(String condition, String value) {
-        return externalApiClient.get(UriComponentsBuilder
+        JsonObject response = externalApiClient.get(UriComponentsBuilder
                         .fromUriString(URL_NL + "/NL/search/openApi/search.do?key={key}&systemType=오프라인자료&pageNum=1&pageSize=30&apiType=json" + condition)
                         .encode()
                         .buildAndExpand(Map.of("key", KEY_NL, "value", value))
-                        .toUri())
-                .getAsJsonArray("result");
+                        .toUri());
+        if (response.get("result") instanceof JsonArray result) {
+            return result;
+        }
+        throw new ExternalApiException("국립중앙도서관 API 응답에 result가 없습니다.");
     }
 }
