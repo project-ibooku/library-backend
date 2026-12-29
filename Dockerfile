@@ -1,5 +1,6 @@
 # 1. 소스를 빌드한다. 결과물은 플랫폼과 무관한 jar이므로 빌드 머신의 플랫폼에서만 실행한다.
-FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk-noble AS build
+# buildx가 없는 기본 빌더는 BUILDPLATFORM을 채우지 않으므로 기본값을 linux(현재 머신)로 둔다.
+FROM --platform=${BUILDPLATFORM:-linux} eclipse-temurin:25-jdk-noble AS build
 WORKDIR /workspace
 
 # 소스만 바뀌었을 때 Gradle과 의존성을 다시 받지 않도록 먼저 복사한다.
