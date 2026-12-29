@@ -38,7 +38,7 @@ import static org.duckdns.ibooku.config.OpenAPI30Configuration.UNSUPPORTED_MEDIA
 public interface ReviewApi {
     @Operation(operationId = "listReviewsByBook", summary = "도서별 리뷰 조회", description = """
             도서에 달린 모든 리뷰를 돌려준다. 로그인은 선택이며, 유효한 토큰을 보내면 내가 쓴 리뷰의 `writer`가 true다.
-            도서 제목과 저자(`bookName`, `bookAuthor`), 작성 위치(`lat`, `lon`)는 항상 null이다.
+            도서 제목과 저자를 조회하지 못하면 오류 대신 빈 문자열로 채우고, 위치를 남기지 않은 리뷰는 `lat`과 `lon`이 null이다.
             """)
     @ApiResponse(responseCode = "200", description = "도서의 리뷰. 없으면 빈 배열", content = @Content(array = @ArraySchema(schema = @Schema(implementation = ReviewResponseDTO.class)), examples = {
             @ExampleObject(name = "도서별 리뷰", value = """
@@ -47,8 +47,8 @@ public interface ReviewApi {
                         "id": 1,
                         "email": "de***@example.com",
                         "nickname": "데모일",
-                        "bookName": null,
-                        "bookAuthor": null,
+                        "bookName": "가짜 도서",
+                        "bookAuthor": "가짜 저자",
                         "isbn": "9788936434267",
                         "content": "재미있게 읽었습니다.",
                         "spoiler": false,
