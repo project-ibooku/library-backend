@@ -143,7 +143,7 @@ docker compose up -d db
 | `MAIL_HOST`, `MAIL_PORT` | 메일 서버. STARTTLS를 지원해야 함 | `smtp.gmail.com`, `587` |
 | `NL_BASE_URL`, `LIBRARY_BIGDATA_BASE_URL`, `TMAP_BASE_URL` | 외부 API 주소. 모의 서버로 바꿀 때 사용 | 실제 API 주소 |
 | `CORS_ALLOWED_ORIGINS` | 웹에서 호출할 때 허용할 출처(쉼표로 구분) | 없음 |
-| `SWAGGER_ENABLED` | Swagger UI와 OpenAPI 문서 공개 여부. `false`면 두 주소 모두 404 | `true` |
+| `SWAGGER_ENABLED` | Swagger UI와 OpenAPI 문서 공개 여부. `false`면 관련 주소가 모두 404 | `true` |
 | `API_PORT`, `DB_PORT` | compose가 내 컴퓨터에 여는 포트 | `8080`, `3306` |
 
 값을 적지 않는 선택 항목은 `이름=`으로 비워 두지 말고 줄을 지우거나 주석으로 둡니다. 빈 값이 기본값을 덮어씁니다.
