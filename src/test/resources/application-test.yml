@@ -1,0 +1,24 @@
+# 외부 DB, 메일 서버, 도서 API 없이 테스트하기 위한 설정
+server:
+    ssl:
+        enabled: false
+
+spring:
+    datasource:
+        driver-class-name: org.h2.Driver
+        url: jdbc:h2:mem:ibooku;MODE=MariaDB;NON_KEYWORDS=USER;DB_CLOSE_DELAY=-1
+        username: sa
+        password: ""
+    mail:
+        host: localhost
+        port: 1
+        username: test@example.com
+        password: test
+
+api-key:
+    library-bigdata: test-key
+    nl: test-key
+
+api-url:
+    library-bigdata: http://localhost:1
+    nl: http://localhost:1

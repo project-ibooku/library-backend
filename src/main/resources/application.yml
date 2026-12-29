@@ -21,19 +21,17 @@ spring:
         hibernate:
             ddl-auto: update
         properties:
+            jakarta:
+                persistence:
+                    validation:
+                        mode: callback # 저장할 때만 검증한다. 기존 DB 스키마(NULL 허용)와 다른 DDL은 만들지 않는다.
             hibernate:
                 format_sql: true #To beautify or pretty print the SQL
                 type:
                     preferred_uuid_jdbc_type: CHAR # UUID 타입을 CHAR 타입으로 매핑
                 show_sql: true #show sql
-        # 애플리케이션 실행 시점에서 데이터베이스 연결이 아직 준비되지 않았더라도 예외가 발생 안함. 어플리케이션 안전성과 신뢰성 높임
-        defer-datasource-initialization: true
-    mvc:
-        pathmatch:
-            matching-strategy: ant_path_matcher
-    sql:
-        init:
-            mode: always
+    jackson:
+        use-jackson2-defaults: true # Jackson 3에서도 기존 앱과 같은 JSON 형식을 유지한다.
 
     mail:
         host: ${MAIL_HOST:smtp.gmail.com}
@@ -47,10 +45,6 @@ spring:
                     timeout: 5000
                     starttls:
                         enable: true
-
-logging:
-    log4j2:
-        config: log4j2.yml
 
 api-key:
     library-bigdata: ${KEY_LIBRARY_BIGDATA}
