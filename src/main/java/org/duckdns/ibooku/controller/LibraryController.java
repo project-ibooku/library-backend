@@ -1,5 +1,8 @@
 package org.duckdns.ibooku.controller;
 
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.duckdns.ibooku.dto.response.library.LibraryResponseDTO;
 import org.duckdns.ibooku.service.library.LibraryService;
@@ -17,7 +20,7 @@ public class LibraryController {
     private final LibraryService libraryService;
 
     @GetMapping("/list")
-    public List<LibraryResponseDTO> list(@RequestParam String isbn, @RequestParam double lat, @RequestParam double lon) {
+    public List<LibraryResponseDTO> list(@RequestParam @Size(max = 50) String isbn, @RequestParam @DecimalMin("-90") @DecimalMax("90") double lat, @RequestParam @DecimalMin("-180") @DecimalMax("180") double lon) {
         return libraryService.list(isbn, lat, lon);
     }
 
