@@ -21,7 +21,7 @@ flowchart LR
 | `src/main/java/org/duckdns/ibooku/client` | 외부 도서 API 호출 |
 | `src/main/java/org/duckdns/ibooku/repository`, `entity` | DB 조회와 테이블 매핑 |
 | `docker/mariadb/init` | 로컬 DB 스키마와 데모 데이터 |
-| `.github/workflows/deploy-api.yml` | 빌드, 이미지 푸시, 운영 배포 |
+| `.github/workflows/deploy-api.yml` | 빌드와 테스트, 이미지 게시와 배포(지금은 꺼 둠) |
 
 ## 기능
 
@@ -161,13 +161,28 @@ docker compose up -d db
 
 ## 배포
 
-`main`에 푸시하면 GitHub Actions가 테스트, Docker Hub 푸시, 운영 서버 배포를 차례로 실행합니다. PR에서는 빌드와 테스트만 합니다. 운영 컨테이너는 서버의 `$HOME/ibooku/.env`를 읽습니다.
+**지금은 운영 서버가 없어 배포를 꺼 두었습니다.** `main`이나 `develop` 대상 PR과 `main` 푸시에서 GitHub Actions가 빌드와 테스트만 실행하고, 이미지 게시(`publish`)와 서버 배포(`deploy`)는 건너뜁니다.
 
-저장소의 Actions secrets에 다음 값이 필요합니다.
+### 다시 켜는 방법
 
-- `DOCKERHUB_USERNAME`, `DOCKERHUB_PASSWORD`
-- `DOCKER_IMAGE_API`, `DOCKER_CONTAINER_API`
-- `SERVER_HOST`, `SERVER_USERNAME`, `SERVER_KEY`
+1. Docker와 MariaDB 10.6 이상이 있는 서버를 준비하고 데이터베이스를 만듭니다. 배포 스크립트는 `omaju`라는 Docker 네트워크를 쓰므로 `docker network create omaju`로 미리 만듭니다.
+2. 서버의 `$HOME/ibooku/.env`에 아래 값을 적습니다. 항목별 설명과 발급 방법은 [환경변수](#환경변수)에 있습니다.
+3. 저장소의 Settings > Secrets and variables > Actions에서 아래 Secrets를 확인합니다.
+4. 같은 화면의 Variables에 `DEPLOY_ENABLED`를 만들고 값을 `true`로 적습니다. 다음 `main` 푸시부터 테스트, 이미지 게시, 서버 배포가 차례로 실행됩니다. 다시 끄려면 변수를 지우거나 다른 값으로 바꿉니다.
+
+| 서버 `.env` | 필요한 때 |
+|---|---|
+| `MARIADB_URL`, `MARIADB_USERNAME`, `MARIADB_PASSWORD` | 항상. `MARIADB_URL`을 적지 않으면 `Dockerfile`에 적힌 이전 주소에 접속합니다. |
+| `JWT_SECRET` | 항상. 없으면 배포할 때마다 모든 사용자가 다시 로그인해야 합니다. |
+| `KEY_NL`, `KEY_LIBRARY_BIGDATA`, `KEY_TMAP` | 도서, 도서관, 도보 경로 |
+| `MAIL_USERNAME`, `MAIL_PASSWORD` | 항상. 회원가입 인증 메일 |
+| `SSL_KEYSTORE`, `SSL_KEYSTORE_PASSWORD` | HTTPS를 앱에서 직접 처리할 때. 아니면 `SSL_ENABLED=false` |
+
+| Actions Secrets | 내용 |
+|---|---|
+| `DOCKERHUB_USERNAME`, `DOCKERHUB_PASSWORD` | Docker Hub 계정과 액세스 토큰 |
+| `DOCKER_IMAGE_API`, `DOCKER_CONTAINER_API` | 이미지 이름(`계정/저장소`)과 컨테이너 이름 |
+| `SERVER_HOST`, `SERVER_USERNAME`, `SERVER_KEY` | 배포할 서버의 주소, SSH 계정, SSH 개인키 |
 
 ## 라이브러리
 
