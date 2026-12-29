@@ -1,9 +1,8 @@
 package org.duckdns.ibooku.controller;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
+import org.duckdns.ibooku.controller.api.UserApi;
 import org.duckdns.ibooku.dto.request.user.JoinRequestDTO;
 import org.duckdns.ibooku.dto.request.user.LoginRequestDTO;
 import org.duckdns.ibooku.dto.request.user.SendEmailRequestDTO;
@@ -11,31 +10,30 @@ import org.duckdns.ibooku.dto.request.user.ValidateEmailRequestDTO;
 import org.duckdns.ibooku.dto.response.user.LoginResponseDTO;
 import org.duckdns.ibooku.entity.user.User;
 import org.duckdns.ibooku.service.user.UserService;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/user")
 @RequiredArgsConstructor
-public class UserController {
+public class UserController implements UserApi {
     private final UserService userService;
 
-    @PostMapping("/send-email")
-    public boolean sendEmail(@Valid @RequestBody SendEmailRequestDTO sendEmailRequest) {
+    @Override
+    public boolean sendEmail(SendEmailRequestDTO sendEmailRequest) {
         return userService.sendEmail(sendEmailRequest.email());
     }
 
-    @PostMapping("/validate-email")
-    public boolean validateEmail(@Valid @RequestBody ValidateEmailRequestDTO validateEmailRequest) {
+    @Override
+    public boolean validateEmail(ValidateEmailRequestDTO validateEmailRequest) {
         return userService.validateEmail(validateEmailRequest);
     }
 
-    @PostMapping("/join")
-    public boolean join(@Valid @RequestBody JoinRequestDTO joinRequest) {
+    @Override
+    public boolean join(JoinRequestDTO joinRequest) {
         return userService.join(joinRequest);
     }
 
-    @PostMapping("/login")
-    public LoginResponseDTO login(@Valid @RequestBody LoginRequestDTO loginRequest, HttpServletRequest request) {
+    @Override
+    public LoginResponseDTO login(LoginRequestDTO loginRequest, HttpServletRequest request) {
         User user = userService.login(loginRequest, request.getRemoteAddr());
 
         if (user == null) {
@@ -53,13 +51,13 @@ public class UserController {
                 .build();
     }
 
-    @GetMapping("email-check")
-    public boolean emailCheck(@RequestParam @Size(max = 200) String email) {
+    @Override
+    public boolean emailCheck(String email) {
         return userService.emailCheck(email);
     }
 
-    @GetMapping("nickname-check")
-    public boolean nicknameCheck(@RequestParam @Size(max = 200) String nickname) {
+    @Override
+    public boolean nicknameCheck(String nickname) {
         return userService.nicknameCheck(nickname);
     }
 }
