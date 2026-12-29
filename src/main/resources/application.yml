@@ -1,5 +1,6 @@
 server:
     port: 8080
+    forward-headers-strategy: none # X-Forwarded-For 같은 헤더로 IP별 한도를 피하지 못하게 한다.
     ssl:
         enabled: ${SSL_ENABLED:true}
         key-store: ${SSL_KEYSTORE:classpath:keystore.p12}
@@ -56,12 +57,14 @@ logging:
         org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolver: error
 
 api-key:
-    library-bigdata: ${KEY_LIBRARY_BIGDATA}
-    nl: ${KEY_NL}
+    library-bigdata: ${KEY_LIBRARY_BIGDATA:}
+    nl: ${KEY_NL:}
+    tmap: ${KEY_TMAP:}
 
 api-url:
     library-bigdata: ${LIBRARY_BIGDATA_BASE_URL:https://data4library.kr}
     nl: ${NL_BASE_URL:https://www.nl.go.kr}
+    tmap: ${TMAP_BASE_URL:https://apis.openapi.sk.com}
 
 cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:} # 웹에서 호출할 때만 허용할 출처를 쉼표로 구분해 적는다. 앱에는 필요 없다.

@@ -3,6 +3,7 @@ package org.duckdns.ibooku.client;
 import com.google.gson.JsonObject;
 import lombok.extern.slf4j.Slf4j;
 import org.duckdns.ibooku.util.JSONUtils;
+import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -36,12 +37,25 @@ public class ExternalApiClient {
     }
 
     public JsonObject get(URI uri) {
+        return exchange(uri, restClient.get().uri(uri));
+    }
+
+    /** JSON 본문을 보낸다. 인증키는 헤더로만 전달한다. */
+    public JsonObject post(URI uri, String keyHeader, String key, JsonObject body) {
+        return exchange(uri, restClient.post()
+                .uri(uri)
+                .header(keyHeader, key)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body.toString().getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private JsonObject exchange(URI uri, RestClient.RequestHeadersSpec<?> request) {
         try {
             // 응답의 Content-Type이 정확하지 않아도 되도록 본문을 직접 UTF-8로 읽는다.
-            byte[] body = restClient.get().uri(uri).retrieve().body(byte[].class);
+            byte[] body = request.retrieve().body(byte[].class);
             return JSONUtils.parse(new String(body, StandardCharsets.UTF_8));
         } catch (Exception e) {
-            // 쿼리 문자열과 예외 메시지에는 인증키가 들어갈 수 있으므로 남기지 않는다.
+            // 쿼리 문자열과 예외 메시지에는 인증키, 검색어, 위치가 들어갈 수 있으므로 남기지 않는다.
             String reason = e instanceof RestClientResponseException response
                     ? "HTTP " + response.getStatusCode().value()
                     : e.getClass().getSimpleName();

@@ -18,7 +18,9 @@ spring:
 api-key:
     library-bigdata: test-key
     nl: test-key
+    tmap: test-key
 
 api-url:
     library-bigdata: http://localhost:1
     nl: http://localhost:1
+    tmap: http://localhost:1
