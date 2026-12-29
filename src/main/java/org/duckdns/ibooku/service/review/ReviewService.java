@@ -28,6 +28,9 @@ public class ReviewService {
     @Value("${api-key.nl}")
     private String KEY_NL;
 
+    @Value("${api-url.nl}")
+    private String URL_NL;
+
     private final ReviewRepository reviewRepository;
     private final UserRepository userRepository;
 
@@ -95,7 +98,7 @@ public class ReviewService {
                 .map(review -> {
                     String isbn = review.getIsbn();
 
-                    String url = String.format("https://www.nl.go.kr/NL/search/openApi/search.do?key=%s&systemType=%s&pageNum=1&pageSize=30&apiType=json&detailSearch=true&isbnOp=isbn&isbnCode=%s", KEY_NL, "오프라인자료", isbn);
+                    String url = String.format(URL_NL + "/NL/search/openApi/search.do?key=%s&systemType=%s&pageNum=1&pageSize=30&apiType=json&detailSearch=true&isbnOp=isbn&isbnCode=%s", KEY_NL, "오프라인자료", isbn);
 
                     Header header = new Header();
 

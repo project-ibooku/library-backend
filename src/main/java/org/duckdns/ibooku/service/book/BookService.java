@@ -29,12 +29,18 @@ public class BookService {
     @Value("${api-key.nl}")
     private String KEY_NL;
 
+    @Value("${api-url.library-bigdata}")
+    private String URL_LIBRARY_BIGDATA;
+
+    @Value("${api-url.nl}")
+    private String URL_NL;
+
     private final ReviewRepository reviewRepository;
 
     public List<BookResponseDTO> search(String keyword) {
         List<BookResponseDTO> books = new ArrayList<>();
 
-        String url = String.format("https://www.nl.go.kr/NL/search/openApi/search.do?key=%s&systemType=%s&pageNum=1&pageSize=30&apiType=json&kwd=%s", KEY_NL, "오프라인자료", URLUtils.urlEncode(keyword));
+        String url = String.format(URL_NL + "/NL/search/openApi/search.do?key=%s&systemType=%s&pageNum=1&pageSize=30&apiType=json&kwd=%s", KEY_NL, "오프라인자료", URLUtils.urlEncode(keyword));
 
         Header header = new Header();
 
@@ -67,7 +73,7 @@ public class BookService {
                 Double point = reviewRepository.findAveragePointByIsbn(isbn);
 
                 if (StringUtils.isNotNullOrEmpty(isbn)) {
-                    url = String.format("https://data4library.kr/api/srchDtlList?authKey=%s&isbn13=%s&format=json", KEY_LIBRARY_BIGDATA, isbn);
+                    url = String.format(URL_LIBRARY_BIGDATA + "/api/srchDtlList?authKey=%s&isbn13=%s&format=json", KEY_LIBRARY_BIGDATA, isbn);
 
                     get = new Get(url)
                             .setHeader(header)
@@ -117,7 +123,7 @@ public class BookService {
     }
 
     public BookResponseDTO info(String searchIsbn) {
-        String url = String.format("https://www.nl.go.kr/NL/search/openApi/search.do?key=%s&systemType=%s&pageNum=1&pageSize=30&apiType=json&detailSearch=true&isbnOp=isbn&isbnCode=%s", KEY_NL, "오프라인자료", searchIsbn);
+        String url = String.format(URL_NL + "/NL/search/openApi/search.do?key=%s&systemType=%s&pageNum=1&pageSize=30&apiType=json&detailSearch=true&isbnOp=isbn&isbnCode=%s", KEY_NL, "오프라인자료", searchIsbn);
 
         Header header = new Header();
 
@@ -150,7 +156,7 @@ public class BookService {
                 Double point = reviewRepository.findAveragePointByIsbn(isbn);
 
                 if (StringUtils.isNotNullOrEmpty(isbn)) {
-                    url = String.format("https://data4library.kr/api/srchDtlList?authKey=%s&isbn13=%s&format=json", KEY_LIBRARY_BIGDATA, isbn);
+                    url = String.format(URL_LIBRARY_BIGDATA + "/api/srchDtlList?authKey=%s&isbn13=%s&format=json", KEY_LIBRARY_BIGDATA, isbn);
 
                     get = new Get(url)
                             .setHeader(header)

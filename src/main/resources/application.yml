@@ -1,14 +1,18 @@
 server:
     port: 8080
     ssl:
-        key-store: "classpath:keystore.p12"
+        enabled: ${SSL_ENABLED:true}
+        key-store: ${SSL_KEYSTORE:classpath:keystore.p12}
         key-store-type: PKCS12
-        key-store-password: ${SSL_KEYSTORE_PASSWORD}
+        key-store-password: ${SSL_KEYSTORE_PASSWORD:}
 
 spring:
+    config:
+        import: "optional:file:.env[.properties]" # 로컬 실행용. 운영은 docker --env-file로 주입한다.
+
     datasource:
         driver-class-name: org.mariadb.jdbc.Driver
-        url: jdbc:mariadb://ibooku.duckdns.org:3306/ibooku
+        url: ${MARIADB_URL:jdbc:mariadb://localhost:3306/ibooku} # 운영 주소의 기본값은 Dockerfile에 있다.
         username: ${MARIADB_USERNAME}
         password: ${MARIADB_PASSWORD}
 
@@ -32,8 +36,8 @@ spring:
             mode: always
 
     mail:
-        host: smtp.gmail.com
-        port: 587
+        host: ${MAIL_HOST:smtp.gmail.com}
+        port: ${MAIL_PORT:587}
         username: ${MAIL_USERNAME}
         password: ${MAIL_PASSWORD}
         properties:
@@ -51,3 +55,7 @@ logging:
 api-key:
     library-bigdata: ${KEY_LIBRARY_BIGDATA}
     nl: ${KEY_NL}
+
+api-url:
+    library-bigdata: ${LIBRARY_BIGDATA_BASE_URL:https://data4library.kr}
+    nl: ${NL_BASE_URL:https://www.nl.go.kr}
