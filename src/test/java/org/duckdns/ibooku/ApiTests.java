@@ -44,6 +44,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
@@ -75,6 +76,8 @@ class ApiTests {
     private static final Map<String, String> BODIES = new ConcurrentHashMap<>();
     private static final Map<String, String> HEADERS = new ConcurrentHashMap<>();
     private static final Map<String, Integer> CALLS = new ConcurrentHashMap<>();
+    /** 이 도서관의 대출 가능 여부 조회만 500으로 응답한다. */
+    private static volatile String failingLibCode;
     private static HttpServer externalApi;
 
     @Autowired
@@ -106,7 +109,7 @@ class ApiTests {
             BODIES.put(path, new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             HEADERS.put(path, String.valueOf(exchange.getRequestHeaders().getFirst("appKey")));
             CALLS.merge(path, 1, Integer::sum);
-            String body = RESPONSES.get(path);
+            String body = String.valueOf(exchange.getRequestURI().getRawQuery()).contains("libCode=" + failingLibCode + "&") ? null : RESPONSES.get(path);
             byte[] bytes = (body == null ? "error" : body).getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(body == null ? 500 : 200, bytes.length);
             exchange.getResponseBody().write(bytes);
@@ -135,6 +138,7 @@ class ApiTests {
         libraryRepository.deleteAll();
         userRepository.deleteAll();
         CALLS.clear();
+        failingLibCode = null;
         RESPONSES.clear();
         RESPONSES.put("/NL/search/openApi/search.do", "{\"result\": [" + BOOK + "]}");
         RESPONSES.put("/api/srchDtlList", "{\"response\": {\"detail\": [{\"book\": {\"bookImageURL\": \"https://image\", \"description\": \"설명\"}}]}}");
@@ -356,13 +360,31 @@ class ApiTests {
         libraries().andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].name").value("가까운 도서관"))
                 .andExpect(jsonPath("$[0].bookExist").value(true))
+                .andExpect(jsonPath("$[0].loanStatus").value("AVAILABLE"))
                 .andExpect(jsonPath("$[0].distance").value(0.0));
 
         RESPONSES.put("/api/bookExist", "{\"response\": {\"error\": \"unknown\"}}");
-        libraries().andExpect(jsonPath("$[0].bookExist").value(false));
+        libraries().andExpect(jsonPath("$[0].bookExist").value(false)).andExpect(jsonPath("$[0].loanStatus").value("UNKNOWN"));
+
+        RESPONSES.put("/api/bookExist", "{\"response\": {\"result\": {\"hasBook\": \"Y\", \"loanAvailable\": \"N\"}}}");
+        libraries().andExpect(jsonPath("$[0].bookExist").value(false)).andExpect(jsonPath("$[0].loanStatus").value("NOT_AVAILABLE"));
+    }
+
+    @Test
+    void 일부_도서관의_조회가_실패해도_모두_거리순으로_응답한다() throws Exception {
+        libraryRepository.save(library("먼 곳", "1", 37.53));
+        libraryRepository.save(library("실패", "2", 37.51));
+        libraryRepository.save(library("가까운 곳", "3", 37.5));
+        RESPONSES.put("/api/bookExist", "{\"response\": {\"result\": {\"hasBook\": \"Y\", \"loanAvailable\": \"Y\"}}}");
+        failingLibCode = "2";
+
+        libraries().andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].name").value(contains("가까운 곳", "실패", "먼 곳")))
+                .andExpect(jsonPath("$[*].loanStatus").value(contains("AVAILABLE", "UNKNOWN", "AVAILABLE")))
+                .andExpect(jsonPath("$[*].bookExist").value(contains(true, false, true)));
 
         RESPONSES.clear();
-        libraries().andExpect(status().isBadGateway());
+        libraries().andExpect(status().isOk()).andExpect(jsonPath("$[*].loanStatus").value(contains("UNKNOWN", "UNKNOWN", "UNKNOWN")));
     }
 
     @Test
@@ -519,6 +541,10 @@ class ApiTests {
     }
 
     private Library library(String name, double lat) {
-        return Library.builder().name(name).libCode("1").address("").content("").telephone("").website("").lat(lat).lon(127.0).build();
+        return library(name, "1", lat);
+    }
+
+    private Library library(String name, String libCode, double lat) {
+        return Library.builder().name(name).libCode(libCode).address("").content("").telephone("").website("").lat(lat).lon(127.0).build();
     }
 }
