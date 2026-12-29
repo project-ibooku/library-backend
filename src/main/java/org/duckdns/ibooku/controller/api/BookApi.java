@@ -15,6 +15,7 @@ import java.util.List;
 
 import static org.duckdns.ibooku.config.OpenAPI30Configuration.BAD_GATEWAY;
 import static org.duckdns.ibooku.config.OpenAPI30Configuration.BAD_REQUEST;
+import static org.duckdns.ibooku.config.OpenAPI30Configuration.BOOK_NOT_FOUND;
 
 /** 도서 API의 주소, 요청 값, 문서를 정의한다. 처리는 BookController가 한다. */
 @Tag(name = "도서", description = "국립중앙도서관과 도서관 정보나루로 도서를 조회한다.")
@@ -34,10 +35,11 @@ public interface BookApi {
 
     @Operation(operationId = "getBookByIsbn", summary = "ISBN으로 도서 조회", description = """
             ISBN이 일치하는 도서 한 권을 돌려준다.
-            도서를 찾지 못하면 404가 아니라 **본문이 빈 200**으로 응답한다.
+            도서를 찾지 못하면 404(`BOOK_NOT_FOUND`)로 응답한다.
             """)
-    @ApiResponse(responseCode = "200", description = "도서 정보. 도서가 없으면 본문이 비어 있다.")
+    @ApiResponse(responseCode = "200", description = "도서 정보")
     @ApiResponse(responseCode = "400", ref = BAD_REQUEST)
+    @ApiResponse(responseCode = "404", ref = BOOK_NOT_FOUND)
     @ApiResponse(responseCode = "502", ref = BAD_GATEWAY)
     @GetMapping("/info")
     BookResponseDTO info(

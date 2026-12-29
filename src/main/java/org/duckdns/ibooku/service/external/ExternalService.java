@@ -6,11 +6,10 @@ import org.duckdns.ibooku.client.LibraryBigdataClient;
 import org.duckdns.ibooku.client.NationalLibraryClient;
 import org.duckdns.ibooku.client.TmapClient;
 import org.duckdns.ibooku.dto.request.external.PedestrianRouteRequestDTO;
+import org.duckdns.ibooku.error.ApiException;
 import org.duckdns.ibooku.util.AttemptLimiter;
 import org.duckdns.ibooku.util.IpUtils;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -81,7 +80,7 @@ public class ExternalService {
         LocalDate maxDate = LocalDate.now(ZONE).plusDays(1);
         if (startDt.isBefore(MIN_DATE) || endDt.isAfter(maxDate) || startDt.isAfter(endDt)
                 || ChronoUnit.DAYS.between(startDt, endDt) > MAX_DAYS) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "조회 기간이 올바르지 않습니다.");
+            throw ApiException.invalidInput("startDt", "조회 기간이 올바르지 않습니다.");
         }
     }
 

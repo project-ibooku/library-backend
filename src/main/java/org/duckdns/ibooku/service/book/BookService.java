@@ -9,6 +9,8 @@ import org.duckdns.ibooku.client.ExternalApiException;
 import org.duckdns.ibooku.client.LibraryBigdataClient;
 import org.duckdns.ibooku.client.NationalLibraryClient;
 import org.duckdns.ibooku.dto.response.book.BookResponseDTO;
+import org.duckdns.ibooku.error.ApiException;
+import org.duckdns.ibooku.error.ErrorCode;
 import org.duckdns.ibooku.repository.ReviewRepository;
 import org.duckdns.ibooku.util.JSONUtils;
 import org.springframework.stereotype.Service;
@@ -46,11 +48,10 @@ public class BookService {
         return books;
     }
 
-    /** 도서를 찾지 못하면 null을 돌려준다. (본문이 빈 200 응답) */
     public BookResponseDTO info(String searchIsbn) {
         JsonArray result = nationalLibraryClient.searchByIsbn(searchIsbn);
         if (result.isEmpty()) {
-            return null;
+            throw new ApiException(ErrorCode.BOOK_NOT_FOUND);
         }
 
         JsonObject book = result.get(0).getAsJsonObject();

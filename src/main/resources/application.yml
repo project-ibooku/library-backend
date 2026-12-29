@@ -8,6 +8,10 @@ server:
         key-store-password: ${SSL_KEYSTORE_PASSWORD:}
 
 spring:
+    web:
+        locale: ko_KR # 입력 오류의 안내 문구를 서버나 기기의 언어와 관계없이 한국어로 보낸다.
+        locale-resolver: fixed
+
     config:
         import: "optional:file:.env[.properties]" # 로컬 실행용. 운영은 docker --env-file로 주입한다.
 

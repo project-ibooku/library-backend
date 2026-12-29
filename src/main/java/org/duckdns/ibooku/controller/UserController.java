@@ -38,12 +38,6 @@ public class UserController implements UserApi {
     public LoginResponseDTO login(LoginRequestDTO loginRequest, HttpServletRequest request) {
         User user = userService.login(loginRequest, request.getRemoteAddr());
 
-        if (user == null) {
-            return LoginResponseDTO.builder()
-                    .result(false)
-                    .build();
-        }
-
         return LoginResponseDTO.builder()
                 .email(user.getEmail())
                 .nickname(user.getNickname())

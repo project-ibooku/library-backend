@@ -24,10 +24,10 @@ public record PedestrianRouteRequestDTO(
         @NotNull @DecimalMin("33") @DecimalMax("39") Double endY,
 
         @Schema(description = "출발지 이름. 제어 문자는 쓸 수 없다.", example = "출발")
-        @NotBlank @Size(min = 1, max = 100) @Pattern(regexp = "^[^\\x00-\\x1F\\x7F]*$") String startName,
+        @NotBlank @Size(min = 1, max = 100) @Pattern(regexp = "^[^\\x00-\\x1F\\x7F]*$", message = "제어 문자는 쓸 수 없습니다") String startName,
 
         @Schema(description = "도착지 이름. 제어 문자는 쓸 수 없다.", example = "도착")
-        @NotBlank @Size(min = 1, max = 100) @Pattern(regexp = "^[^\\x00-\\x1F\\x7F]*$") String endName
+        @NotBlank @Size(min = 1, max = 100) @Pattern(regexp = "^[^\\x00-\\x1F\\x7F]*$", message = "제어 문자는 쓸 수 없습니다") String endName
 ) {
     /** 위치를 로그에 남기지 않는다. */
     @Override

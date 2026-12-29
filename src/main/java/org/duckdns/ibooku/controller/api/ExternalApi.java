@@ -46,7 +46,7 @@ public interface ExternalApi {
     @GetMapping("/keywords")
     String keywords(
             @Parameter(description = "검색어. 공백만 있거나 제어 문자가 있으면 400이다.", example = "역사")
-            @RequestParam @NotBlank @Size(min = 1, max = 100) @Pattern(regexp = "^[^\\x00-\\x1F\\x7F]*$") String keyword,
+            @RequestParam @NotBlank @Size(min = 1, max = 100) @Pattern(regexp = "^[^\\x00-\\x1F\\x7F]*$", message = "제어 문자는 쓸 수 없습니다") String keyword,
             HttpServletRequest request);
 
     @Operation(operationId = "getPopularBooks", summary = "인기 대출 도서 조회", description = """
