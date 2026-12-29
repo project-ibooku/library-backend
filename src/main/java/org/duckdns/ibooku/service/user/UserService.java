@@ -81,10 +81,10 @@ public class UserService {
 
     /** 코드가 맞으면 인증을 마친 것으로 기록한다. 이 기록이 있어야 가입할 수 있다. */
     public boolean validateEmail(ValidateEmailRequestDTO validateEmailRequest) {
-        attemptLimiter.acquire(limitKey("validate", validateEmailRequest.getEmail()), VALIDATE_LIMIT, LIMIT_WINDOW);
+        attemptLimiter.acquire(limitKey("validate", validateEmailRequest.email()), VALIDATE_LIMIT, LIMIT_WINDOW);
 
         ZonedDateTime since = ZonedDateTime.now(ZONE).minus(CODE_VALIDITY);
-        Email email = emailRepository.findLatestEmailByEmailWithinFiveMinutes(validateEmailRequest.getEmail(), since);
+        Email email = emailRepository.findLatestEmailByEmailWithinFiveMinutes(validateEmailRequest.email(), since);
         if (email == null) {
             return false;
         }
@@ -92,9 +92,9 @@ public class UserService {
         String code = email.getCode();
         if (code.startsWith(VERIFIED_PREFIX)) {
             // 이미 인증한 코드를 다시 보낸 경우(앱의 재시도)
-            return code.substring(VERIFIED_PREFIX.length()).equals(validateEmailRequest.getCode());
+            return code.substring(VERIFIED_PREFIX.length()).equals(validateEmailRequest.code());
         }
-        if (!code.equals(validateEmailRequest.getCode())) {
+        if (!code.equals(validateEmailRequest.code())) {
             return false;
         }
 
@@ -119,25 +119,25 @@ public class UserService {
 
     @Transactional
     public boolean join(JoinRequestDTO joinRequest) {
-        if (joinRequest.getPassword().getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) {
+        if (joinRequest.password().getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "비밀번호가 너무 깁니다.");
         }
-        if (userRepository.existsByEmail(joinRequest.getEmail()) || userRepository.existsByNickname(joinRequest.getNickname())) {
+        if (userRepository.existsByEmail(joinRequest.email()) || userRepository.existsByNickname(joinRequest.nickname())) {
             return false;
         }
 
-        Email verifiedEmail = emailRepository.findLatestVerifiedEmail(joinRequest.getEmail(), ZonedDateTime.now(ZONE).minus(VERIFIED_VALIDITY));
+        Email verifiedEmail = emailRepository.findLatestVerifiedEmail(joinRequest.email(), ZonedDateTime.now(ZONE).minus(VERIFIED_VALIDITY));
         if (verifiedEmail == null) {
-            log.warn("이메일 인증을 하지 않은 가입 요청을 거절했습니다: {}", StringUtils.maskEmail(joinRequest.getEmail()));
+            log.warn("이메일 인증을 하지 않은 가입 요청을 거절했습니다: {}", StringUtils.maskEmail(joinRequest.email()));
             return false;
         }
 
         userRepository.save(User.builder()
-                .email(joinRequest.getEmail())
-                .password(passwordEncoder.encode(joinRequest.getPassword()))
-                .gender(joinRequest.getGender())
-                .birth(joinRequest.getBirth())
-                .nickname(joinRequest.getNickname())
+                .email(joinRequest.email())
+                .password(passwordEncoder.encode(joinRequest.password()))
+                .gender(joinRequest.gender())
+                .birth(joinRequest.birth())
+                .nickname(joinRequest.nickname())
                 .build());
         emailRepository.delete(verifiedEmail); // 인증 기록은 한 번만 쓸 수 있다.
 
@@ -145,11 +145,11 @@ public class UserService {
     }
 
     public User login(LoginRequestDTO loginRequest, String clientAddress) {
-        String limitKey = limitKey("login", loginRequest.getEmail()) + ":" + clientAddress;
+        String limitKey = limitKey("login", loginRequest.email()) + ":" + clientAddress;
         attemptLimiter.acquire(limitKey, LOGIN_LIMIT, LIMIT_WINDOW);
 
-        User user = userRepository.findFirstByEmailOrderByIdAsc(loginRequest.getEmail());
-        if (user != null && passwordEncoder.matches(loginRequest.getPassword(), user.getPassword())) {
+        User user = userRepository.findFirstByEmailOrderByIdAsc(loginRequest.email());
+        if (user != null && passwordEncoder.matches(loginRequest.password(), user.getPassword())) {
             attemptLimiter.reset(limitKey);
             return user;
         }
