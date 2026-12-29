@@ -70,6 +70,8 @@ cp .env.example .env
 docker compose up --build
 ```
 
+`docker compose` 명령이 없고 `docker-compose`만 설치된 환경에서는 아래 명령을 포함해 모두 `docker-compose`로 바꿔 실행합니다. (예: `docker-compose up --build`)
+
 - API: http://localhost:8080
 - Swagger: http://localhost:8080/swagger-ui/index.html
 - DB: `localhost:3306`, 데이터베이스 `ibooku`
