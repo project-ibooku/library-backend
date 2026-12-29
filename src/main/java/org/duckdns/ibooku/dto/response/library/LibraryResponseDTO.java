@@ -33,8 +33,11 @@ public record LibraryResponseDTO(
         @Schema(description = "경도", example = "126.99", requiredMode = Schema.RequiredMode.REQUIRED)
         Double lon,
 
-        @Schema(description = "지금 대출할 수 있으면 true. 소장하지 않거나, 대출 중이거나, 정보나루에서 확인할 수 없으면 false", example = "true", requiredMode = Schema.RequiredMode.REQUIRED)
+        @Schema(description = "이전 앱과의 호환을 위한 값. 이름과 달리 소장 여부가 아니라, loanStatus가 AVAILABLE일 때만 true다.", example = "true", requiredMode = Schema.RequiredMode.REQUIRED)
         boolean bookExist,
+
+        @Schema(description = "대출 가능 여부. AVAILABLE은 지금 대출 가능, NOT_AVAILABLE은 대출 중이거나 소장하지 않음, UNKNOWN은 정보나루에서 확인하지 못함", example = "AVAILABLE", requiredMode = Schema.RequiredMode.REQUIRED)
+        LoanStatus loanStatus,
 
         @Schema(description = "요청한 위치에서의 직선거리(m)", example = "1836.17", requiredMode = Schema.RequiredMode.REQUIRED)
         Double distance
