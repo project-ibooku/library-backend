@@ -18,4 +18,10 @@ public class JSONUtils {
         JsonElement value = object.get(key);
         return value == null || value.isJsonNull() ? "" : value.getAsString();
     }
+
+    /** 외부 API가 요청 값을 응답에 되돌려 주더라도 인증키가 앱에 전달되지 않게 지운다. */
+    public static JsonObject removeKey(JsonObject object, String key) {
+        String json = object.toString();
+        return json.contains(key) ? parse(json.replace(key, "")) : object;
+    }
 }

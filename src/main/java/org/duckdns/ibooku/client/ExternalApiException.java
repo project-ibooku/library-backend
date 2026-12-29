@@ -13,4 +13,11 @@ public class ExternalApiException extends RuntimeException {
     public ExternalApiException(String message) {
         super(message);
     }
+
+    /** 인증키를 설정하지 않은 API는 호출하지 않고 실패로 처리한다. */
+    static void requireKey(String name, String key) {
+        if (key == null || key.isBlank()) {
+            throw new ExternalApiException(name + " 환경변수가 없습니다.");
+        }
+    }
 }

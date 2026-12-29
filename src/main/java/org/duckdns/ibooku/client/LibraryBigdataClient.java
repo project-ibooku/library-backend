@@ -1,10 +1,14 @@
 package org.duckdns.ibooku.client;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import lombok.RequiredArgsConstructor;
+import org.duckdns.ibooku.util.JSONUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
+
+import java.time.LocalDate;
 
 /** 도서관 정보나루 Open API */
 @Component
@@ -31,6 +35,20 @@ public class LibraryBigdataClient {
     /** 정보나루에 참여하는 도서관 목록 조회 */
     public JsonObject libraries(int page) {
         return get("/api/libSrch?authKey={key}&pageNo={page}&pageSize=10&format=json", page);
+    }
+
+    /** 기간별 인기 대출 도서를 정보나루의 JSON 구조 그대로 돌려준다. */
+    public JsonObject popularBooks(LocalDate startDt, LocalDate endDt) {
+        ExternalApiException.requireKey("KEY_LIBRARY_BIGDATA", KEY_LIBRARY_BIGDATA);
+        JsonObject body = externalApiClient.get(UriComponentsBuilder
+                .fromUriString(URL_LIBRARY_BIGDATA + "/api/loanItemSrch?authKey={key}&startDt={startDt}&endDt={endDt}&pageSize=10&format=json")
+                .encode()
+                .buildAndExpand(KEY_LIBRARY_BIGDATA, startDt, endDt)
+                .toUri());
+        if (body.get("response") instanceof JsonObject response && response.get("docs") instanceof JsonArray) {
+            return JSONUtils.removeKey(body, KEY_LIBRARY_BIGDATA);
+        }
+        throw new ExternalApiException("도서관 정보나루 API가 오류로 응답했습니다.");
     }
 
     private JsonObject get(String path, Object... values) {
