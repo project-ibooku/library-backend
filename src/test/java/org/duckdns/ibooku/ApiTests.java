@@ -30,6 +30,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -69,6 +70,9 @@ class ApiTests {
     /** 경로별 모의 응답. 등록하지 않은 경로는 500으로 응답한다. */
     private static final Map<String, String> RESPONSES = new ConcurrentHashMap<>();
     private static final Map<String, String> QUERIES = new ConcurrentHashMap<>();
+    private static final Map<String, String> BODIES = new ConcurrentHashMap<>();
+    private static final Map<String, String> HEADERS = new ConcurrentHashMap<>();
+    private static final Map<String, Integer> CALLS = new ConcurrentHashMap<>();
     private static HttpServer externalApi;
 
     @Autowired
@@ -94,7 +98,10 @@ class ApiTests {
         externalApi = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         externalApi.createContext("/", exchange -> {
             String path = exchange.getRequestURI().getPath();
-            QUERIES.put(path, exchange.getRequestURI().getRawQuery());
+            QUERIES.put(path, String.valueOf(exchange.getRequestURI().getRawQuery()));
+            BODIES.put(path, new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            HEADERS.put(path, String.valueOf(exchange.getRequestHeaders().getFirst("appKey")));
+            CALLS.merge(path, 1, Integer::sum);
             String body = RESPONSES.get(path);
             byte[] bytes = (body == null ? "error" : body).getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(body == null ? 500 : 200, bytes.length);
@@ -115,6 +122,7 @@ class ApiTests {
         String url = "http://localhost:" + externalApi.getAddress().getPort();
         registry.add("api-url.nl", () -> url);
         registry.add("api-url.library-bigdata", () -> url);
+        registry.add("api-url.tmap", () -> url);
     }
 
     @BeforeEach
@@ -122,6 +130,7 @@ class ApiTests {
         reviewRepository.deleteAll();
         libraryRepository.deleteAll();
         userRepository.deleteAll();
+        CALLS.clear();
         RESPONSES.clear();
         RESPONSES.put("/NL/search/openApi/search.do", "{\"result\": [" + BOOK + "]}");
         RESPONSES.put("/api/srchDtlList", "{\"response\": {\"detail\": [{\"book\": {\"bookImageURL\": \"https://image\", \"description\": \"설명\"}}]}}");
@@ -317,6 +326,101 @@ class ApiTests {
         mockMvc.perform(get("/user/email-check").param("email", email).header("Origin", "https://evil.example"))
                 .andExpect(status().isForbidden())
                 .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
+    }
+
+    // 외부 API 중계
+
+    @Test
+    void 연관_검색어를_외부_API의_구조_그대로_전달한다(CapturedOutput output) throws Exception {
+        RESPONSES.put("/NL/search/openApi/search.do", "{\"total\": 1, \"kwd\": \"test-key\", \"result\": [{\"titleInfo\": \"역사\", \"licYn\": null}]}");
+        keywords("역사&key=x", "10.0.0.1").andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(content().json("{\"total\": 1, \"kwd\": \"\", \"result\": [{\"titleInfo\": \"역사\", \"licYn\": null}]}"));
+        assertThat(QUERIES.get("/NL/search/openApi/search.do"))
+                .contains("key=test-key&", "kwd=%EC%97%AD%EC%82%AC%26key%3Dx&", "srchTarget=title", "pageSize=10", "apiType=json");
+
+        RESPONSES.put("/NL/search/openApi/search.do", "{\"total\": 0, \"result\": null}");
+        keywords("없는책", "10.0.0.1").andExpect(status().isOk());
+        for (String body : new String[]{"{\"error\": \"인증키 오류\"}", "<html>"}) {
+            RESPONSES.put("/NL/search/openApi/search.do", body);
+            keywords("비밀검색어", "10.0.0.1").andExpect(status().isBadGateway()).andExpect(jsonPath("$.status").doesNotExist());
+        }
+        for (String keyword : new String[]{"", " ", "가".repeat(101), "a\nb"}) {
+            keywords(keyword, "10.0.0.1").andExpect(status().isBadRequest());
+        }
+        assertThat(output.getAll()).doesNotContain("비밀검색어", "test-key");
+    }
+
+    @Test
+    void 인기_도서는_기간을_검증하고_잠시_캐시한다() throws Exception {
+        String body = "{\"response\": {\"resultNum\": 1, \"docs\": [{\"doc\": {\"no\": 1, \"bookname\": \"책\"}}]}}";
+        RESPONSES.put("/api/loanItemSrch", body);
+        popularBooks("2024-07-01", "2024-07-31", "10.0.1.1").andExpect(status().isOk()).andExpect(content().json(body));
+        popularBooks("2024-07-01", "2024-07-31", "10.0.1.1").andExpect(status().isOk()).andExpect(content().json(body));
+        assertThat(CALLS.get("/api/loanItemSrch")).isEqualTo(1);
+        assertThat(QUERIES.get("/api/loanItemSrch")).isEqualTo("authKey=test-key&startDt=2024-07-01&endDt=2024-07-31&pageSize=10&format=json");
+
+        for (String[] period : new String[][]{{"2024-08-01", "2024-07-31"}, {"2023-01-01", "2024-07-31"}, {"1999-12-31", "2000-01-01"},
+                {"2024-02-30", "2024-03-01"}, {"20240701", "20240731"}, {"2999-01-01", "2999-01-02"}, {"2024-07-01", ""}}) {
+            popularBooks(period[0], period[1], "10.0.1.1").andExpect(status().isBadRequest());
+        }
+
+        // 인증키 오류처럼 200으로 오는 오류는 캐시하지 않는다.
+        RESPONSES.put("/api/loanItemSrch", "{\"response\": {\"error\": \"인증키 오류\"}}");
+        popularBooks("2024-06-01", "2024-06-30", "10.0.1.1").andExpect(status().isBadGateway());
+        RESPONSES.put("/api/loanItemSrch", body);
+        popularBooks("2024-06-01", "2024-06-30", "10.0.1.1").andExpect(status().isOk());
+    }
+
+    @Test
+    void 도보_경로는_검증한_필드만_전달한다(CapturedOutput output) throws Exception {
+        String body = "{\"type\": \"FeatureCollection\", \"features\": [{\"geometry\": {\"type\": \"Point\", \"coordinates\": [126.978, 37.5665]}}]}";
+        RESPONSES.put("/tmap/routes/pedestrian", body);
+        route("37.123456", "\"출발\", \"searchOption\": 30", "10.0.2.1").andExpect(status().isOk()).andExpect(content().json(body));
+        assertThat(HEADERS.get("/tmap/routes/pedestrian")).isEqualTo("test-key");
+        assertThat(BODIES.get("/tmap/routes/pedestrian"))
+                .isEqualTo("{\"startX\":126.978,\"startY\":37.123456,\"endX\":126.99,\"endY\":37.58,\"startName\":\"출발\",\"endName\":\"도착\"}");
+
+        for (String startY : new String[]{"null", "91", "0", "\"NaN\"", "\"abc\""}) {
+            route(startY, "\"출발\"", "10.0.2.1").andExpect(status().isBadRequest());
+        }
+        route("37.5", "\"\"", "10.0.2.1").andExpect(status().isBadRequest());
+
+        RESPONSES.clear();
+        route("37.123456", "\"비밀출발지\"", "10.0.2.1").andExpect(status().isBadGateway());
+        assertThat(output.getAll()).doesNotContain("37.123456", "비밀출발지", "test-key");
+    }
+
+    @Test
+    void IP별_한도는_헤더로_피할_수_없다() throws Exception {
+        RESPONSES.put("/tmap/routes/pedestrian", "{\"features\": []}");
+        for (int i = 0; i < 10; i++) {
+            route("37.5", "\"출발\"", "10.0.3.1").andExpect(status().isOk());
+        }
+        route("37.5", "\"출발\"", "10.0.3.1").andExpect(status().isTooManyRequests());
+        route("37.5", "\"출발\"", "10.0.3.2").andExpect(status().isOk());
+    }
+
+    private ResultActions keywords(String keyword, String address) throws Exception {
+        return mockMvc.perform(get("/external/keywords").param("keyword", keyword).with(from(address)));
+    }
+
+    private ResultActions popularBooks(String startDt, String endDt, String address) throws Exception {
+        return mockMvc.perform(get("/external/popular-books").param("startDt", startDt).param("endDt", endDt).with(from(address)));
+    }
+
+    private ResultActions route(String startY, String startName, String address) throws Exception {
+        return mockMvc.perform(post("/external/pedestrian-route").with(from(address)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"startX\": 126.978, \"startY\": " + startY + ", \"endX\": 126.99, \"endY\": 37.58, \"startName\": " + startName + ", \"endName\": \"도착\"}"));
+    }
+
+    /** 요청마다 다른 X-Forwarded-For를 붙여도 접속 주소로 센다. */
+    private static RequestPostProcessor from(String address) {
+        return request -> {
+            request.setRemoteAddr(address);
+            request.addHeader("X-Forwarded-For", "203.0.113." + SEQUENCE.incrementAndGet());
+            return request;
+        };
     }
 
     private String sendCode() throws Exception {
