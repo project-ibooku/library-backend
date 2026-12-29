@@ -1,5 +1,8 @@
 package org.duckdns.ibooku.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.duckdns.ibooku.dto.request.user.JoinRequestDTO;
 import org.duckdns.ibooku.dto.request.user.LoginRequestDTO;
@@ -17,23 +20,23 @@ public class UserController {
     private final UserService userService;
 
     @PostMapping("/send-email")
-    public boolean sendEmail(@RequestBody SendEmailRequestDTO sendEmailRequest) {
+    public boolean sendEmail(@Valid @RequestBody SendEmailRequestDTO sendEmailRequest) {
         return userService.sendEmail(sendEmailRequest.getEmail());
     }
 
     @PostMapping("/validate-email")
-    public boolean validateEmail(@RequestBody ValidateEmailRequestDTO validateEmailRequest) {
+    public boolean validateEmail(@Valid @RequestBody ValidateEmailRequestDTO validateEmailRequest) {
         return userService.validateEmail(validateEmailRequest);
     }
 
     @PostMapping("/join")
-    public boolean join(@RequestBody JoinRequestDTO joinRequest) {
+    public boolean join(@Valid @RequestBody JoinRequestDTO joinRequest) {
         return userService.join(joinRequest);
     }
 
     @PostMapping("/login")
-    public LoginResponseDTO login(@RequestBody LoginRequestDTO loignRequest) {
-        User user = userService.login(loignRequest);
+    public LoginResponseDTO login(@Valid @RequestBody LoginRequestDTO loginRequest, HttpServletRequest request) {
+        User user = userService.login(loginRequest, request.getRemoteAddr());
 
         if (user == null) {
             return LoginResponseDTO.builder()
@@ -51,12 +54,12 @@ public class UserController {
     }
 
     @GetMapping("email-check")
-    public boolean emailCheck(@RequestParam String email) {
+    public boolean emailCheck(@RequestParam @Size(max = 200) String email) {
         return userService.emailCheck(email);
     }
 
     @GetMapping("nickname-check")
-    public boolean nicknameCheck(@RequestParam String nickname) {
+    public boolean nicknameCheck(@RequestParam @Size(max = 200) String nickname) {
         return userService.nicknameCheck(nickname);
     }
 }
