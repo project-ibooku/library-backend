@@ -27,6 +27,9 @@ public class LibraryService {
     @Value("${api-key.library-bigdata}")
     private String KEY_LIBRARY_BIGDATA;
 
+    @Value("${api-url.library-bigdata}")
+    private String URL_LIBRARY_BIGDATA;
+
     private final LibraryRepository libraryRepository;
 
     public List<LibraryResponseDTO> list(String isbn, double lat, double lon) {
@@ -54,7 +57,7 @@ public class LibraryService {
     }
 
     private boolean isBookExist(String isbn, String libCode) {
-        String url = String.format("https://data4library.kr/api/bookExist?authKey=%s&libCode=%s&isbn13=%s&format=json", KEY_LIBRARY_BIGDATA, libCode, isbn);
+        String url = String.format(URL_LIBRARY_BIGDATA + "/api/bookExist?authKey=%s&libCode=%s&isbn13=%s&format=json", KEY_LIBRARY_BIGDATA, libCode, isbn);
 
         Header header = new Header();
 
@@ -104,7 +107,7 @@ public class LibraryService {
         int num = 1;
 
         for (int page = 1; page <= 146; page++) {
-            String url = String.format("https://data4library.kr/api/libSrch?authKey=%s&pageNo=%d&pageSize=10&format=json", KEY_LIBRARY_BIGDATA, page);
+            String url = String.format(URL_LIBRARY_BIGDATA + "/api/libSrch?authKey=%s&pageNo=%d&pageSize=10&format=json", KEY_LIBRARY_BIGDATA, page);
 
             Header header = new Header();
 //                .append("User-Agent", HTTPUtils.USER_AGENT)
