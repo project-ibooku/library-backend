@@ -3,151 +3,121 @@ package org.duckdns.ibooku.service.review;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.duckdns.ibooku.client.ExternalApiException;
+import org.duckdns.ibooku.client.NationalLibraryClient;
 import org.duckdns.ibooku.dto.request.review.ReviewRequestDTO;
+import org.duckdns.ibooku.dto.request.review.SortType;
 import org.duckdns.ibooku.dto.response.review.ReviewResponseDTO;
 import org.duckdns.ibooku.entity.review.Review;
 import org.duckdns.ibooku.entity.user.User;
+import org.duckdns.ibooku.error.ApiException;
+import org.duckdns.ibooku.error.ErrorCode;
 import org.duckdns.ibooku.repository.ReviewRepository;
 import org.duckdns.ibooku.repository.UserRepository;
 import org.duckdns.ibooku.util.JSONUtils;
-import org.duckdns.ibooku.util.network.Get;
-import org.duckdns.ibooku.util.network.Header;
-import org.springframework.beans.factory.annotation.Value;
+import org.duckdns.ibooku.util.StringUtils;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 
-@Slf4j
 @Service
-@Transactional
 @RequiredArgsConstructor
 public class ReviewService {
-    @Value("${api-key.nl}")
-    private String KEY_NL;
-
+    private final NationalLibraryClient nationalLibraryClient;
     private final ReviewRepository reviewRepository;
     private final UserRepository userRepository;
 
-    public List<ReviewResponseDTO> list(String isbn, String email, boolean isSpoilerNone, String sortType) {
-        List<Review> reviews;
+    public List<ReviewResponseDTO> list(String isbn, Integer viewerId, boolean isSpoilerNone, SortType sortType) {
+        List<Review> reviews = switch (sortType) {
+            case DESC -> isSpoilerNone
+                    ? reviewRepository.findReviewsByIsbnAndIsSpoilerNoneOrderByPointDesc(isbn)
+                    : reviewRepository.findReviewsByIsbnOrderByPointDesc(isbn);
+            case ASC -> isSpoilerNone
+                    ? reviewRepository.findReviewsByIsbnAndIsSpoilerNoneOrderByPointAsc(isbn)
+                    : reviewRepository.findReviewsByIsbnOrderByPointAsc(isbn);
+            case NEW -> isSpoilerNone
+                    ? reviewRepository.findReviewsByIsbnAndIsSpoilerNoneOrderByIdDesc(isbn)
+                    : reviewRepository.findReviewsByIsbnOrderByIdDesc(isbn);
+        };
 
-        switch(sortType) {
-            case "desc":
-                if (isSpoilerNone == false) {
-                    reviews = reviewRepository.findReviewsByIsbnOrderByPointDesc(isbn);
-                } else {
-                    reviews = reviewRepository.findReviewsByIsbnAndIsSpoilerNoneOrderByPointDesc(isbn);
-                }
-                break;
-            case "asc":
-                if (isSpoilerNone == false) {
-                    reviews = reviewRepository.findReviewsByIsbnOrderByPointAsc(isbn);
-                } else {
-                    reviews = reviewRepository.findReviewsByIsbnAndIsSpoilerNoneOrderByPointAsc(isbn);
-                }
-                break;
-            case "new":
-            default:
-                if (isSpoilerNone == false) {
-                    reviews = reviewRepository.findReviewsByIsbnOrderByIdDesc(isbn);
-                } else {
-                    reviews = reviewRepository.findReviewsByIsbnAndIsSpoilerNoneOrderByIdDesc(isbn);
-                }
-                break;
-        }
-
+        // 같은 도서의 리뷰이므로 도서는 한 번만 조회한다.
+        JsonObject book = reviews.isEmpty() ? new JsonObject() : findBook(isbn).orElseGet(JsonObject::new);
         return reviews.stream()
-                .map(review -> ReviewResponseDTO.builder()
-                        .id(review.getId())
-                        .point(review.getPoint())
-                        .email(review.getUser().getEmail())
-                        .isbn(review.getIsbn())
-                        .nickname(review.getUser().getNickname())
-                        .content(review.getContent())
-                        .spoiler(review.isSpoiler())
-                        .createdAt(review.getCreatedAt())
-                        .isWriter(review.getUser().getEmail().equals(email) ? true : false)
-                        .build())
-                .collect(Collectors.toList());
+                .map(review -> toResponse(review, book, viewerId))
+                .toList();
     }
 
-    public void write(ReviewRequestDTO reviewRequest) {
-        User user = userRepository.findByEmail(reviewRequest.getEmail());
+    public void write(ReviewRequestDTO reviewRequest, int userId) {
+        User user = userRepository.findById(userId).orElseThrow(() -> new ApiException(ErrorCode.UNAUTHORIZED));
+        String email = reviewRequest.email();
+        if (email != null && !email.isBlank() && !email.equalsIgnoreCase(user.getEmail())) {
+            throw new ApiException(ErrorCode.FORBIDDEN);
+        }
 
         Review review = Review.builder()
                 .user(user)
-                .isbn(reviewRequest.getIsbn())
-                .content(reviewRequest.getContent())
-                .lat(reviewRequest.getLat())
-                .lon(reviewRequest.getLon())
-                .point(reviewRequest.getPoint())
-                .spoiler(reviewRequest.isSpoiler())
+                .isbn(reviewRequest.isbn())
+                .content(reviewRequest.content())
+                .lat(reviewRequest.lat())
+                .lon(reviewRequest.lon())
+                .point(reviewRequest.point())
+                .spoiler(reviewRequest.spoiler())
                 .build();
 
         reviewRepository.save(review);
     }
 
-    public List<ReviewResponseDTO> place(String email, double lat, double lon) {
-        return reviewRepository.findByLatLonRange(lat, lon).stream()
-                .map(review -> {
-                    String isbn = review.getIsbn();
+    public List<ReviewResponseDTO> place(Integer viewerId, double lat, double lon) {
+        // 같은 도서는 한 번만 조회한다.
+        Map<String, JsonObject> books = new HashMap<>();
+        boolean bookAvailable = true;
+        List<ReviewResponseDTO> responses = new ArrayList<>();
 
-                    String url = String.format("https://www.nl.go.kr/NL/search/openApi/search.do?key=%s&systemType=%s&pageNum=1&pageSize=30&apiType=json&detailSearch=true&isbnOp=isbn&isbnCode=%s", KEY_NL, "오프라인자료", isbn);
+        for (Review review : reviewRepository.findByLatLonRange(lat, lon)) {
+            String isbn = review.getIsbn();
 
-                    Header header = new Header();
+            // 도서 조회에 실패해도 리뷰는 보여준다. 이때 도서 제목과 저자는 빈 문자열이다.
+            if (bookAvailable && isbn != null && !isbn.isBlank() && !books.containsKey(isbn)) {
+                Optional<JsonObject> book = findBook(isbn);
+                book.ifPresent(value -> books.put(isbn, value));
+                bookAvailable = book.isPresent();
+            }
+            responses.add(toResponse(review, books.getOrDefault(isbn, new JsonObject()), viewerId));
+        }
 
-                    try {
-                        Get get = new Get(url)
-                                .setHeader(header)
-                                .execute();
+        return responses;
+    }
 
-                        int responseCode = get.getResponseCode();
-                        if (responseCode != org.apache.http.HttpStatus.SC_OK) {
-                            log.debug("responseCode: {}", responseCode);
-                            throw new RuntimeException("통신 오류: " + get.getUrl());
-                        }
+    /** 도서를 찾지 못하면 빈 객체, 국립중앙도서관 호출에 실패하면 빈 Optional이다. */
+    private Optional<JsonObject> findBook(String isbn) {
+        try {
+            JsonArray result = nationalLibraryClient.searchByIsbn(isbn);
+            return Optional.of(result.isEmpty() ? new JsonObject() : result.get(0).getAsJsonObject());
+        } catch (ExternalApiException e) {
+            return Optional.empty();
+        }
+    }
 
-                        JsonObject jsonObject = JSONUtils.parse(get.getResult());
-                        JsonArray result = jsonObject.getAsJsonArray("result");
-
-                        for (Object o: result) {
-                            JsonObject book = (JsonObject) o;
-
-                            String name = book.get("titleInfo").getAsString();
-                            String image = book.get("imageUrl").getAsString();
-                            String subject = book.get("kdcName1s").getAsString();
-                            String author = book.get("authorInfo").getAsString();
-                            String publisher = book.get("pubInfo").getAsString();
-                            String content = "";
-                            Double point = review.getPoint();
-
-                            return ReviewResponseDTO.builder()
-                                    .id(review.getId())
-                                    .point(review.getPoint())
-                                    .email(review.getUser().getEmail())
-                                    .bookName(name)
-                                    .bookAuthor(author)
-                                    .isbn(review.getIsbn())
-                                    .nickname(review.getUser().getNickname())
-                                    .content(review.getContent())
-                                    .lat(review.getLat())
-                                    .lon(review.getLon())
-                                    .spoiler(review.isSpoiler())
-                                    .createdAt(review.getCreatedAt())
-                                    .isWriter(review.getUser().getEmail().equals(email) ? true : false)
-                                    .build();
-                        }
-                    } catch(Exception e) {
-                        e.printStackTrace();
-                        log.error("통신 오류가 발생했습니다.");
-                        throw new RuntimeException();
-                    }
-
-                    return null;
-                })
-                .collect(Collectors.toList());
+    private ReviewResponseDTO toResponse(Review review, JsonObject book, Integer viewerId) {
+        return ReviewResponseDTO.builder()
+                .id(review.getId())
+                .point(review.getPoint())
+                .email(StringUtils.maskEmail(review.getUser().getEmail()))
+                .bookName(JSONUtils.getString(book, "titleInfo"))
+                .bookAuthor(JSONUtils.getString(book, "authorInfo"))
+                .isbn(review.getIsbn())
+                .nickname(review.getUser().getNickname())
+                .content(review.getContent())
+                .lat(review.getLat())
+                .lon(review.getLon())
+                .spoiler(review.isSpoiler())
+                .createdAt(review.getCreatedAt())
+                .writer(Objects.equals(review.getUser().getId(), viewerId))
+                .build();
     }
 }

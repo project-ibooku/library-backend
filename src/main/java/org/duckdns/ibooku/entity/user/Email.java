@@ -9,7 +9,7 @@ import org.duckdns.ibooku.entity.BaseEntity;
 @Table(name = "EMAIL")
 @Getter
 @Setter
-@ToString
+@ToString(exclude = "code")
 @NoArgsConstructor
 public class Email extends BaseEntity {
     @Id

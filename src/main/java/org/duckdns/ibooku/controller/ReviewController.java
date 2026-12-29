@@ -1,39 +1,37 @@
 package org.duckdns.ibooku.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import org.duckdns.ibooku.controller.api.ReviewApi;
 import org.duckdns.ibooku.dto.request.review.ReviewRequestDTO;
+import org.duckdns.ibooku.dto.request.review.SortType;
 import org.duckdns.ibooku.dto.response.review.ReviewResponseDTO;
 import org.duckdns.ibooku.service.review.ReviewService;
-import org.springframework.web.bind.annotation.*;
+import org.duckdns.ibooku.service.user.AccessTokenService;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
 @RestController
-@RequestMapping("/review")
 @RequiredArgsConstructor
-public class ReviewController {
+public class ReviewController implements ReviewApi {
     private final ReviewService reviewService;
+    private final AccessTokenService accessTokenService;
 
-    @GetMapping("/list")
-    public List<ReviewResponseDTO> list(
-            @RequestParam String isbn,
-            @RequestParam String email,
-            @RequestParam boolean isSpoilerNone,
-            @RequestParam String sortType) {
-        return reviewService.list(isbn, email, isSpoilerNone, sortType);
+    @Override
+    public List<ReviewResponseDTO> list(String isbn, String email, boolean isSpoilerNone, SortType sortType, HttpServletRequest request) {
+        return reviewService.list(isbn, accessTokenService.findUserId(request), isSpoilerNone, sortType);
     }
 
-    @PostMapping("/write")
-    public boolean write(@RequestBody ReviewRequestDTO reviewRequest) {
-        reviewService.write(reviewRequest);
+    @Override
+    public boolean write(ReviewRequestDTO reviewRequest, Jwt token) {
+        reviewService.write(reviewRequest, AccessTokenService.userId(token));
         return true;
     }
 
-    @GetMapping("/place")
-    public List<ReviewResponseDTO> place(
-            @RequestParam String email,
-            @RequestParam double lat,
-            @RequestParam double lon) {
-        return reviewService.place(email, lat, lon);
+    @Override
+    public List<ReviewResponseDTO> place(String email, double lat, double lon, HttpServletRequest request) {
+        return reviewService.place(accessTokenService.findUserId(request), lat, lon);
     }
 }

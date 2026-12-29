@@ -1,45 +1,42 @@
 package org.duckdns.ibooku.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import org.duckdns.ibooku.controller.api.UserApi;
 import org.duckdns.ibooku.dto.request.user.JoinRequestDTO;
 import org.duckdns.ibooku.dto.request.user.LoginRequestDTO;
 import org.duckdns.ibooku.dto.request.user.SendEmailRequestDTO;
 import org.duckdns.ibooku.dto.request.user.ValidateEmailRequestDTO;
 import org.duckdns.ibooku.dto.response.user.LoginResponseDTO;
 import org.duckdns.ibooku.entity.user.User;
+import org.duckdns.ibooku.service.user.AccessTokenService;
 import org.duckdns.ibooku.service.user.UserService;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/user")
 @RequiredArgsConstructor
-public class UserController {
+public class UserController implements UserApi {
     private final UserService userService;
+    private final AccessTokenService accessTokenService;
 
-    @PostMapping("/send-email")
-    public boolean sendEmail(@RequestBody SendEmailRequestDTO sendEmailRequest) {
-        return userService.sendEmail(sendEmailRequest.getEmail());
+    @Override
+    public boolean sendEmail(SendEmailRequestDTO sendEmailRequest) {
+        return userService.sendEmail(sendEmailRequest.email());
     }
 
-    @PostMapping("/validate-email")
-    public boolean validateEmail(@RequestBody ValidateEmailRequestDTO validateEmailRequest) {
+    @Override
+    public boolean validateEmail(ValidateEmailRequestDTO validateEmailRequest) {
         return userService.validateEmail(validateEmailRequest);
     }
 
-    @PostMapping("/join")
-    public boolean join(@RequestBody JoinRequestDTO joinRequest) {
+    @Override
+    public boolean join(JoinRequestDTO joinRequest) {
         return userService.join(joinRequest);
     }
 
-    @PostMapping("/login")
-    public LoginResponseDTO login(@RequestBody LoginRequestDTO loignRequest) {
-        User user = userService.login(loignRequest);
-
-        if (user == null) {
-            return LoginResponseDTO.builder()
-                    .result(false)
-                    .build();
-        }
+    @Override
+    public LoginResponseDTO login(LoginRequestDTO loginRequest, HttpServletRequest request) {
+        User user = userService.login(loginRequest, request.getRemoteAddr());
 
         return LoginResponseDTO.builder()
                 .email(user.getEmail())
@@ -47,16 +44,18 @@ public class UserController {
                 .gender(user.getGender())
                 .birth(user.getBirth())
                 .result(true)
+                .accessToken(accessTokenService.issue(user.getId()))
+                .expiresIn(AccessTokenService.VALIDITY.toSeconds())
                 .build();
     }
 
-    @GetMapping("email-check")
-    public boolean emailCheck(@RequestParam String email) {
+    @Override
+    public boolean emailCheck(String email) {
         return userService.emailCheck(email);
     }
 
-    @GetMapping("nickname-check")
-    public boolean nicknameCheck(@RequestParam String nickname) {
+    @Override
+    public boolean nicknameCheck(String nickname) {
         return userService.nicknameCheck(nickname);
     }
 }

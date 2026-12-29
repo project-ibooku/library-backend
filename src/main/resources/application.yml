@@ -1,14 +1,25 @@
 server:
     port: 8080
+    forward-headers-strategy: none # X-Forwarded-For 같은 헤더로 IP별 한도를 피하지 못하게 한다.
     ssl:
-        key-store: "classpath:keystore.p12"
+        enabled: ${SSL_ENABLED:true}
+        key-store: ${SSL_KEYSTORE:classpath:keystore.p12}
         key-store-type: PKCS12
-        key-store-password: ${SSL_KEYSTORE_PASSWORD}
+        key-store-password: ${SSL_KEYSTORE_PASSWORD:}
 
 spring:
+    web:
+        locale: ko_KR # 입력 오류의 안내 문구를 서버나 기기의 언어와 관계없이 한국어로 보낸다.
+        locale-resolver: fixed
+        resources:
+            add-mappings: false # 정적 파일이 없다. 켜 두면 Swagger를 꺼도 /webjars의 기본 화면이 열린다.
+
+    config:
+        import: "optional:file:.env[.properties]" # 로컬 실행용. 운영은 docker --env-file로 주입한다.
+
     datasource:
         driver-class-name: org.mariadb.jdbc.Driver
-        url: jdbc:mariadb://ibooku.duckdns.org:3306/ibooku
+        url: ${MARIADB_URL:jdbc:mariadb://localhost:3306/ibooku} # 운영 주소의 기본값은 Dockerfile에 있다.
         username: ${MARIADB_USERNAME}
         password: ${MARIADB_PASSWORD}
 
@@ -17,37 +28,64 @@ spring:
         hibernate:
             ddl-auto: update
         properties:
+            jakarta:
+                persistence:
+                    validation:
+                        mode: callback # 저장할 때만 검증한다. 기존 DB 스키마(NULL 허용)와 다른 DDL은 만들지 않는다.
             hibernate:
-                format_sql: true #To beautify or pretty print the SQL
                 type:
                     preferred_uuid_jdbc_type: CHAR # UUID 타입을 CHAR 타입으로 매핑
-                show_sql: true #show sql
-        # 애플리케이션 실행 시점에서 데이터베이스 연결이 아직 준비되지 않았더라도 예외가 발생 안함. 어플리케이션 안전성과 신뢰성 높임
-        defer-datasource-initialization: true
-    mvc:
-        pathmatch:
-            matching-strategy: ant_path_matcher
-    sql:
-        init:
-            mode: always
+
+    jackson:
+        use-jackson2-defaults: true # Jackson 3에서도 기존 앱과 같은 JSON 형식을 유지한다.
 
     mail:
-        host: smtp.gmail.com
-        port: 587
+        host: ${MAIL_HOST:smtp.gmail.com}
+        port: ${MAIL_PORT:587}
         username: ${MAIL_USERNAME}
         password: ${MAIL_PASSWORD}
         properties:
             mail:
                 smtp:
                     auth: true
+                    connectiontimeout: 5000
                     timeout: 5000
+                    writetimeout: 5000
+                    ssl:
+                        checkserveridentity: true
                     starttls:
                         enable: true
+                        required: true # 암호화되지 않은 연결로는 보내지 않는다.
 
 logging:
-    log4j2:
-        config: log4j2.yml
+    level:
+        # 검증 오류(400) 로그에 비밀번호 같은 입력값이 남지 않게 한다.
+        org.springframework.web.servlet.mvc.support.DefaultHandlerExceptionResolver: error
+
+springdoc:
+    default-produces-media-type: application/json
+    api-docs:
+        enabled: ${SWAGGER_ENABLED:true}
+    swagger-ui:
+        enabled: ${SWAGGER_ENABLED:true}
+        tags-sorter: alpha
+        operations-sorter: alpha
+    model-converters:
+        java-nullable-property-customizer:
+            enabled: true # @Nullable 필드를 문서에 null 허용으로 표시한다.
 
 api-key:
-    library-bigdata: ${KEY_LIBRARY_BIGDATA}
-    nl: ${KEY_NL}
+    library-bigdata: ${KEY_LIBRARY_BIGDATA:}
+    nl: ${KEY_NL:}
+    tmap: ${KEY_TMAP:}
+
+api-url:
+    library-bigdata: ${LIBRARY_BIGDATA_BASE_URL:https://data4library.kr}
+    nl: ${NL_BASE_URL:https://www.nl.go.kr}
+    tmap: ${TMAP_BASE_URL:https://apis.openapi.sk.com}
+
+jwt:
+    secret: ${JWT_SECRET:} # 로그인 토큰을 서명하는 키. 비워 두면 구동할 때마다 임의의 키를 만든다.
+
+cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:} # 웹에서 호출할 때만 허용할 출처를 쉼표로 구분해 적는다. 앱에는 필요 없다.
