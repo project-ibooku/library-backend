@@ -4,16 +4,13 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.duckdns.ibooku.client.NationalLibraryClient;
 import org.duckdns.ibooku.dto.request.review.ReviewRequestDTO;
 import org.duckdns.ibooku.dto.response.review.ReviewResponseDTO;
 import org.duckdns.ibooku.entity.review.Review;
 import org.duckdns.ibooku.entity.user.User;
 import org.duckdns.ibooku.repository.ReviewRepository;
 import org.duckdns.ibooku.repository.UserRepository;
-import org.duckdns.ibooku.util.JSONUtils;
-import org.duckdns.ibooku.util.network.Get;
-import org.duckdns.ibooku.util.network.Header;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,12 +22,7 @@ import java.util.stream.Collectors;
 @Transactional
 @RequiredArgsConstructor
 public class ReviewService {
-    @Value("${api-key.nl}")
-    private String KEY_NL;
-
-    @Value("${api-url.nl}")
-    private String URL_NL;
-
+    private final NationalLibraryClient nationalLibraryClient;
     private final ReviewRepository reviewRepository;
     private final UserRepository userRepository;
 
@@ -98,23 +90,11 @@ public class ReviewService {
                 .map(review -> {
                     String isbn = review.getIsbn();
 
-                    String url = String.format(URL_NL + "/NL/search/openApi/search.do?key=%s&systemType=%s&pageNum=1&pageSize=30&apiType=json&detailSearch=true&isbnOp=isbn&isbnCode=%s", KEY_NL, "오프라인자료", isbn);
 
-                    Header header = new Header();
 
                     try {
-                        Get get = new Get(url)
-                                .setHeader(header)
-                                .execute();
 
-                        int responseCode = get.getResponseCode();
-                        if (responseCode != org.apache.http.HttpStatus.SC_OK) {
-                            log.debug("responseCode: {}", responseCode);
-                            throw new RuntimeException("통신 오류: " + get.getUrl());
-                        }
-
-                        JsonObject jsonObject = JSONUtils.parse(get.getResult());
-                        JsonArray result = jsonObject.getAsJsonArray("result");
+                        JsonArray result = nationalLibraryClient.searchByIsbn(isbn);
 
                         for (Object o: result) {
                             JsonObject book = (JsonObject) o;

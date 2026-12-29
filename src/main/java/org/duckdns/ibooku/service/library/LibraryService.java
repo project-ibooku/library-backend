@@ -4,15 +4,10 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.duckdns.ibooku.client.LibraryBigdataClient;
 import org.duckdns.ibooku.dto.response.library.LibraryResponseDTO;
 import org.duckdns.ibooku.entity.library.Library;
 import org.duckdns.ibooku.repository.LibraryRepository;
-import org.duckdns.ibooku.util.HTTPUtils;
-import org.duckdns.ibooku.util.JSONUtils;
-import org.duckdns.ibooku.util.network.Get;
-import org.duckdns.ibooku.util.network.Header;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.core.parameters.P;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,12 +19,7 @@ import java.util.stream.Collectors;
 @Transactional
 @RequiredArgsConstructor
 public class LibraryService {
-    @Value("${api-key.library-bigdata}")
-    private String KEY_LIBRARY_BIGDATA;
-
-    @Value("${api-url.library-bigdata}")
-    private String URL_LIBRARY_BIGDATA;
-
+    private final LibraryBigdataClient libraryBigdataClient;
     private final LibraryRepository libraryRepository;
 
     public List<LibraryResponseDTO> list(String isbn, double lat, double lon) {
@@ -57,23 +47,11 @@ public class LibraryService {
     }
 
     private boolean isBookExist(String isbn, String libCode) {
-        String url = String.format(URL_LIBRARY_BIGDATA + "/api/bookExist?authKey=%s&libCode=%s&isbn13=%s&format=json", KEY_LIBRARY_BIGDATA, libCode, isbn);
 
-        Header header = new Header();
 
         try {
-            Get get = new Get(url)
-                    .setHeader(header)
-                    .execute();
 
-            int responseCode = get.getResponseCode();
-            if (responseCode != org.apache.http.HttpStatus.SC_OK) {
-                log.debug("responseCode: {}", responseCode);
-                throw new RuntimeException("통신 오류: " + get.getUrl());
-            }
-
-            JsonObject jsonObject = JSONUtils.parse(get.getResult());
-            JsonObject response = jsonObject.getAsJsonObject("response");
+            JsonObject response = libraryBigdataClient.bookExist(libCode, isbn);
             JsonObject result = response.getAsJsonObject("result");
 
             return result.get("loanAvailable").getAsString().equals("Y") ? true : false;
@@ -107,27 +85,11 @@ public class LibraryService {
         int num = 1;
 
         for (int page = 1; page <= 146; page++) {
-            String url = String.format(URL_LIBRARY_BIGDATA + "/api/libSrch?authKey=%s&pageNo=%d&pageSize=10&format=json", KEY_LIBRARY_BIGDATA, page);
 
-            Header header = new Header();
-//                .append("User-Agent", HTTPUtils.USER_AGENT)
-//                .append("Accept-Language", HTTPUtils.ACCEPT_LANGUAGE)
-//                .append("Accept-Encoding", HTTPUtils.ACCEPT_ENCODING)
-//                .append("Connection", HTTPUtils.CONNECTION);
 
             try {
-                Get get = new Get(url)
-                        .setHeader(header)
-                        .execute();
 
-                int responseCode = get.getResponseCode();
-                if (responseCode != org.apache.http.HttpStatus.SC_OK) {
-                    log.debug("responseCode: {}", responseCode);
-                    throw new RuntimeException("통신 오류: " + get.getUrl());
-                }
-
-                JsonObject jsonObject = JSONUtils.parse(get.getResult());
-                JsonObject response = jsonObject.getAsJsonObject("response");
+                JsonObject response = libraryBigdataClient.libraries(page);
                 JsonArray libs = response.getAsJsonArray("libs");
 
 
